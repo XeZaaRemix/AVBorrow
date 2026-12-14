@@ -31,15 +31,6 @@
     jQuery('#' + id).select2({ theme: 'bootstrap-5', width: '100%', placeholder: '- เลือกผู้ยืม -' })
       .on('change', () => onPick($(id).value));
   }
-  /** รายชื่อห้องจากระบบหนังสือเรียน เป็นตัวเลือกสถานที่ */
-  async function loadRooms() {
-    try {
-      const rooms = await q(sb.from('rooms').select('name').order('sort'));
-      let dl = $('roomList'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'roomList'; document.body.appendChild(dl); }
-      dl.innerHTML = rooms.map((r) => `<option value="${esc(r.name)}">`).join('');
-    } catch (e) { /* พิมพ์เองได้ */ }
-  }
-
   /** "YYYY-MM-DDTHH:mm" ตามเวลาไทย */
   function nowLocalInput() {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -195,7 +186,6 @@
         const ok = await Swal.fire({ icon: 'question', text: 'ล้างข้อมูลที่กรอกทั้งหมด?', showCancelButton: true, confirmButtonText: 'ล้างข้อมูล', cancelButtonText: 'ยกเลิก' });
         if (ok.isConfirmed) clearBorrow();
       });
-      loadRooms();
     },
     show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); loadAvailableAssets(); },
     reloadBorrowers: () => loadBorrowerOptions(),
@@ -242,7 +232,7 @@
         </tbody></table>
         <div class="row g-2">
           <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร (ระบุชื่อ) <span class="text-danger">*</span></label><input id="rtBy" class="form-control" maxlength="120" value="${esc(ret.lastReceiver)}"></div>
-          <div class="col-md-6"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200" list="roomList"></div>
+          <div class="col-md-6"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200"></div>
         </div>
         <div class="small text-muted mt-2"><i class="bi bi-clock"></i> วันเวลาคืนบันทึกอัตโนมัติเมื่อกดบันทึก</div></div>`,
       showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
@@ -351,7 +341,7 @@
         if (part.length < 1000) break;
       }
       A.downloadCsv(`ประวัติยืมคืน_${A.isoToday()}.csv`, [
-        ['เลขที่ใบยืม', 'วันเวลายืม', 'รหัสผู้ยืม', 'ผู้ยืม', 'โทรศัพท์', 'อีเมล', 'เลขครุภัณฑ์', 'ครุภัณฑ์', 'เพื่อใช้งาน', 'สถานที่ใช้', 'กำหนดคืน', 'รับอุปกรณ์กับ', 'วันเวลาคืน', 'คืนกับ', 'สถานที่คืน', 'สภาพ', 'หมายเหตุ'],
+        ['เลขที่ใบยืม', 'วันเวลายืม', 'รหัสผู้ยืม', 'ผู้ยืม', 'โทรศัพท์', 'อีเมล', 'เลขครุภัณฑ์', 'ครุภัณฑ์', 'เพื่อใช้งาน', 'สถานที่ใช้งาน', 'กำหนดคืน', 'รับอุปกรณ์กับ', 'วันเวลาคืน', 'คืนกับ', 'สถานที่คืน', 'สภาพ', 'หมายเหตุ'],
         ...rows.map((r) => [r.loan_no, A.fmtDateTime(r.borrowed_at), r.borrower_code, r.borrower_name, r.phone, r.email, r.asset_code, r.asset_name, r.purpose, r.place,
           A.fmtDate(r.due_date + 'T12:00:00'), r.lent_by, A.fmtDateTime(r.returned_at), r.received_by, r.return_place, r.return_condition ? A.CONDITION[r.return_condition] : 'ยังไม่คืน', r.return_note]),
       ]);
