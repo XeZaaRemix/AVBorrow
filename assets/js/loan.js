@@ -36,7 +36,7 @@
     input.value = code;
     A.loading(true);
     try {
-      const b = await q(sb.from('borrowers').select('*').eq('code', code).maybeSingle());
+      const b = await q(sb.from('borrowers').select('id, code, full_name, type, department, active' + (A.user ? ', phone' : '')).eq('code', code).maybeSingle());
       if (!b) { borrow.borrower = null; setBorrowerCard(); Swal.fire({ icon: 'warning', text: `ไม่พบรหัสผู้ยืม "${code}"` }); return; }
       if (!b.active) { borrow.borrower = null; setBorrowerCard(); Swal.fire({ icon: 'warning', text: `ผู้ยืม ${b.full_name} ถูกปิดใช้งาน` }); return; }
       const out = await q(sb.from('v_outstanding').select('overdue_days').eq('borrower_code', code));

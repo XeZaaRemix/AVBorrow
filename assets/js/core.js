@@ -104,7 +104,8 @@
   const ADMIN_PAGES = ['assets', 'borrowers', 'staff', 'labels'];
 
   function showPage(name) {
-    if (!TITLES[name] || (ADMIN_PAGES.includes(name) && !App.isAdmin)) name = 'borrow';
+    if (!TITLES[name]) name = 'borrow';
+    if (ADMIN_PAGES.includes(name) && !App.isAdmin) { name = 'borrow'; }
     document.querySelectorAll('.page-section').forEach((s) => s.classList.toggle('active', s.id === 'page-' + name));
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
     $('topTitle').textContent = TITLES[name];
@@ -114,6 +115,23 @@
     if (p && p.show) p.show();
   }
   App.showPage = showPage;
+
+  function showApp() {
+    $('loginView').style.display = 'none';
+    $('appView').style.display = '';
+  }
+  function showLogin() {
+    $('appView').style.display = 'none';
+    $('loginView').style.display = '';
+    setTimeout(() => $('loginEmail').focus(), 50);
+  }
+  App.showLogin = showLogin;
+
+  function setGuestUi() {
+    document.body.classList.toggle('is-admin', App.isAdmin);
+    document.body.classList.toggle('is-auth', !!App.user);
+    $('whoami').innerHTML = App.user ? '' : '<i class="bi bi-person"></i> ผู้ใช้ทั่วไป (ไม่ได้ล็อกอิน)';
+  }
 
   async function enterApp(session) {
     App.user = session.user;
@@ -126,25 +144,22 @@
         return;
       }
       App.isAdmin = !!admin;
-      document.body.classList.toggle('is-admin', App.isAdmin);
+      setGuestUi();
       const { data: prof } = await sb.from('profiles').select('full_name, role').eq('id', App.user.id).maybeSingle();
       $('whoami').innerHTML = `<i class="bi bi-person-circle"></i> ${esc((prof && prof.full_name) || App.user.email)}<br><span class="text-success">${App.isAdmin ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่'}</span>`;
-      $('loginView').style.display = 'none';
-      $('appView').style.display = '';
-      Object.values(App.pages).forEach((p) => p.init && !p._inited && (p.init(), p._inited = true));
-      showPage(location.hash.slice(1) || 'borrow');
-      refreshOverdueBadge();
+      showApp();
+      showPage(location.hash.slice(1) || (App.isAdmin ? 'assets' : 'borrow'));
       resetIdle();
     } catch (e) { alertError(e); } finally { loading(false); }
   }
 
   function leaveApp() {
     App.user = null; App.isAdmin = false;
-    document.body.classList.remove('is-admin');
-    $('appView').style.display = 'none';
-    $('loginView').style.display = '';
+    setGuestUi();
     $('loginPassword').value = '';
     clearTimeout(idleTimer);
+    showApp();
+    showPage(location.hash.slice(1) || 'borrow');
   }
 
   async function refreshOverdueBadge() {
@@ -199,6 +214,11 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
     $('btnLogout').addEventListener('click', () => sb.auth.signOut());
+    $('btnLogin').addEventListener('click', showLogin);
+    $('btnLoginBack').addEventListener('click', showApp);
+    Object.values(App.pages).forEach((p) => p.init && !p._inited && (p.init(), p._inited = true));
+    setGuestUi();
+    refreshOverdueBadge();
     $('loginForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       loading(true);

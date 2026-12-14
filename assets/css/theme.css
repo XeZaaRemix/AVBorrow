@@ -38,6 +38,7 @@ body { font-family: var(--font); background: var(--green-50); color: #1a2e1a; mi
 .login-card { width: 100%; max-width: 420px; }
 .login-logo { width: 72px; height: 72px; object-fit: contain; margin-bottom: 8px; }
 body:not(.is-admin) .admin-only { display: none !important; }
+body:not(.is-auth) .auth-only, body.is-auth .guest-only { display: none !important; }
 .borrower-card { border: 2px dashed var(--green-200); border-radius: 12px; padding: 10px 14px; min-height: 48px; }
 .borrower-card.ok { border-style: solid; border-color: var(--green-400); background: var(--green-50); color: #1a2e1a !important; }
 .stat-card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; border-left: 6px solid var(--green-500); }
