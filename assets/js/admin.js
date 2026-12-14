@@ -71,7 +71,7 @@
       { key: 'name', label: 'ชื่อครุภัณฑ์', required: true, col: 8 },
       { key: 'category', label: 'ประเภท', col: 4, list: 'assetCategoryList' }, { key: 'model', label: 'ยี่ห้อ / รุ่น', col: 4 }, { key: 'serial_no', label: 'Serial No.', col: 4 },
       { key: 'accessories', label: 'อุปกรณ์เสริม (ให้ตรวจตอนยืม-คืน)', col: 12 },
-      { key: 'location', label: 'ที่เก็บ', col: 4, list: 'roomList' },
+      { key: 'location', label: 'ที่เก็บ', col: 4, list: 'locationList' },
       { key: 'status', label: 'สถานะ', type: 'select', options: statusOpts, col: 4, readonly: a.status === 'borrowed' },
       { key: 'acquired_year', label: 'ปีที่ได้มา (พ.ศ.)', type: 'number', col: 2 }, { key: 'price', label: 'ราคา (บาท)', type: 'number', col: 2 },
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', col: 12 },
@@ -96,7 +96,7 @@
     try { await q(sb.from('assets').upsert(data, { onConflict: 'code' })); A.toast(`นำเข้า ${data.length} รายการ`); await loadAssets(); } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
   async function loadShared() {
-    // ใช้ข้อมูลห้องจากระบบหนังสือเรียนเป็นตัวเลือกที่เก็บ / แผนก
+    // แผนก/ห้องของผู้ยืมใช้ข้อมูลจากระบบหนังสือเรียน · ที่เก็บแนะนำจากที่เคยกรอกในทะเบียน
     try {
       const [rooms, depts] = await Promise.all([
         q(sb.from('rooms').select('name').order('name')).catch(() => []),
@@ -106,7 +106,7 @@
         let dl = $(id); if (!dl) { dl = document.createElement('datalist'); dl.id = id; document.body.appendChild(dl); }
         dl.innerHTML = [...new Set(vals)].map((v) => `<option value="${esc(v)}">`).join('');
       };
-      list('roomList', rooms.map((r) => r.name));
+      list('locationList', assets.map((a) => a.location).filter(Boolean));
       list('deptList', depts.map((r) => r.value).concat(rooms.map((r) => r.name)));
       list('assetCategoryList', assets.map((a) => a.category).filter(Boolean));
     } catch (e) { /* ไม่มีรายการแนะนำก็ยังพิมพ์เองได้ */ }
