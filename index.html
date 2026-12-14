@@ -8,7 +8,9 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-14c" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-14e" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
@@ -45,12 +47,8 @@
         <h6 class="fw-bold text-success"><i class="bi bi-1-circle me-1"></i>ผู้ยืม</h6>
         <div class="row g-2 align-items-end mb-2">
           <div class="col-md-5">
-            <label class="form-label" for="borrowerCode">รหัสผู้ยืม (สแกนบัตร / พิมพ์แล้วกด Enter)</label>
-            <div class="input-group">
-              <input id="borrowerCode" class="form-control" autocomplete="off" list="borrowerList">
-              <button class="btn btn-outline-success" type="button" data-scan="borrowerCode" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
-            </div>
-            <datalist id="borrowerList"></datalist>
+            <label class="form-label" for="borrowerSelect">เลือกผู้ยืม (พิมพ์ค้นหาชื่อได้)</label>
+            <select id="borrowerSelect" class="form-select"><option value="">- เลือกผู้ยืม -</option></select>
           </div>
           <div class="col-md-7"><div id="borrowerCard" class="borrower-card text-muted">ยังไม่ได้เลือกผู้ยืม</div></div>
         </div>
@@ -87,18 +85,26 @@
   <section id="page-return" class="page-section">
     <div class="panel"><div class="panel-header"><i class="bi bi-box-arrow-in-down-left me-1"></i> คืนครุภัณฑ์</div>
       <div class="panel-body">
-        <div class="row g-2 mb-3">
+        <h6 class="fw-bold text-success"><i class="bi bi-1-circle me-1"></i>ผู้ยืม</h6>
+        <div class="row g-2 align-items-end mb-2">
           <div class="col-md-5">
-            <label class="form-label" for="returnItemInput">เลขครุภัณฑ์ที่คืน (สแกน/พิมพ์แล้วกด Enter)</label>
+            <label class="form-label" for="returnBorrower">เลือกผู้ยืมที่มาคืน (พิมพ์ค้นหาชื่อได้)</label>
+            <select id="returnBorrower" class="form-select"><option value="">- เลือกผู้ยืม -</option></select>
+          </div>
+          <div class="col-md-7"><div id="returnBorrowerCard" class="borrower-card text-muted">ยังไม่ได้เลือกผู้ยืม</div></div>
+        </div>
+        <h6 class="fw-bold text-success mt-4"><i class="bi bi-2-circle me-1"></i>ครุภัณฑ์ที่คืน</h6>
+        <div class="row g-2 mb-2">
+          <div class="col-md-5">
             <div class="input-group">
-              <input id="returnItemInput" class="form-control" autocomplete="off">
+              <input id="returnItemInput" class="form-control" placeholder="สแกน/พิมพ์เลขครุภัณฑ์เพื่อติ๊กคืน แล้วกด Enter" autocomplete="off">
               <button class="btn btn-outline-success" type="button" data-scan="returnItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
             </div>
           </div>
         </div>
         <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
-          <thead class="table-success text-center"><tr><th>ครุภัณฑ์ / อุปกรณ์เสริม</th><th>ผู้ยืม</th><th>ยืม / กำหนดคืน</th><th style="width:170px;">สภาพ</th><th>หมายเหตุ</th><th style="width:50px;"></th></tr></thead>
-          <tbody id="returnItems"><tr class="empty"><td colspan="6" class="text-center text-muted">ยังไม่มีรายการ</td></tr></tbody>
+          <thead class="table-success text-center"><tr><th style="width:70px;"><input type="checkbox" class="form-check-input" id="returnAll" title="เลือกทั้งหมด"> คืน</th><th>ครุภัณฑ์ / อุปกรณ์เสริม</th><th>ยืม / กำหนดคืน</th><th style="width:170px;">สภาพ</th><th>หมายเหตุ</th></tr></thead>
+          <tbody id="returnItems"><tr class="empty"><td colspan="5" class="text-center text-muted">เลือกผู้ยืมก่อน</td></tr></tbody>
         </table></div>
         <div class="d-flex gap-2 justify-content-end mt-3">
           <button class="btn btn-outline-secondary" id="btnReturnClear"><i class="bi bi-x-lg me-1"></i>ล้างรายการ</button>
@@ -177,6 +183,7 @@
     <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span><i class="bi bi-pc-display me-1"></i> ทะเบียนครุภัณฑ์</span>
         <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary" id="btnAssetSample"><i class="bi bi-file-earmark-arrow-down"></i> ไฟล์ตัวอย่าง CSV</button>
           <label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload"></i> นำเข้า CSV<input type="file" accept=".csv" id="assetCsv" hidden></label>
           <button class="btn btn-sm btn-success" id="btnAssetAdd"><i class="bi bi-plus-lg"></i> เพิ่มครุภัณฑ์</button>
         </div></div>
@@ -199,6 +206,7 @@
         <span><i class="bi bi-people me-1"></i> ผู้ยืม</span>
         <div class="d-flex gap-2 flex-wrap">
           <button class="btn btn-sm btn-outline-success" id="btnSyncPeople" title="ดึงรายชื่อครู/บุคลากรจากระบบหนังสือเรียน"><i class="bi bi-arrow-left-right"></i> ดึงรายชื่อครูจากระบบหนังสือเรียน</button>
+          <button class="btn btn-sm btn-outline-secondary" id="btnBorrowerSample"><i class="bi bi-file-earmark-arrow-down"></i> ไฟล์ตัวอย่าง CSV</button>
           <label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload"></i> นำเข้า CSV<input type="file" accept=".csv" id="borrowerCsv" hidden></label>
           <button class="btn btn-sm btn-success" id="btnBorrowerAdd"><i class="bi bi-plus-lg"></i> เพิ่มผู้ยืม</button>
         </div></div>
@@ -291,14 +299,16 @@
 
 <div id="printArea"></div>
 
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-14c"></script>
-<script src="assets/js/core.js?v=2026-12-14c"></script>
-<script src="assets/js/loan.js?v=2026-12-14c"></script>
-<script src="assets/js/admin.js?v=2026-12-14c"></script>
+<script src="assets/js/config.js?v=2026-12-14e"></script>
+<script src="assets/js/core.js?v=2026-12-14e"></script>
+<script src="assets/js/loan.js?v=2026-12-14e"></script>
+<script src="assets/js/admin.js?v=2026-12-14e"></script>
 </body>
 </html>

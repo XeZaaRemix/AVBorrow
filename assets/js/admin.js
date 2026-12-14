@@ -119,6 +119,11 @@
       $('btnAssetAdd').addEventListener('click', () => editAsset(null));
       $('assetBody').addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) editAsset(assets.find((a) => a.id === +b.dataset.edit)); });
       $('assetCsv').addEventListener('change', (e) => importAssets(e.target));
+      $('btnAssetSample').addEventListener('click', () => A.downloadCsv('ตัวอย่างนำเข้าครุภัณฑ์.csv', [
+        ASSET_COLS,
+        ['AV-001', 'เครื่องฉายภาพโปรเจกเตอร์', 'ภาพ', 'Epson EB-X51', 'X5K1234567', 'รีโมท, สาย HDMI, สายไฟ', 'ห้องโสตทัศนูปกรณ์', '2567', '18500', ''],
+        ['AV-002', 'ไมโครโฟนไร้สาย', 'เสียง', 'Shure BLX24', '', 'ตัวรับสัญญาณ, ถ่าน 2 ก้อน', 'ห้องโสตทัศนูปกรณ์', '2566', '9800', 'ชุดที่ 1'],
+      ]));
     },
     async show() { await loadAssets(); loadShared(); },
   };
@@ -185,6 +190,11 @@
       $('btnBorrowerAdd').addEventListener('click', () => editBorrower(null));
       $('borrowerBody').addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) editBorrower(borrowers.find((x) => x.id === +b.dataset.edit)); });
       $('borrowerCsv').addEventListener('change', (e) => importBorrowers(e.target));
+      $('btnBorrowerSample').addEventListener('click', () => A.downloadCsv('ตัวอย่างนำเข้าผู้ยืม.csv', [
+        ['code', 'full_name', 'type', 'department', 'phone'],
+        ['6730101001', 'นายตัวอย่าง นักศึกษา', 'นักศึกษา', 'ปวช.1/1 ช่างยนต์', '0800000000'],
+        ['S002', 'นางสาวตัวอย่าง เจ้าหน้าที่', 'เจ้าหน้าที่', 'งานวิทยบริการฯ', ''],
+      ]));
       $('btnSyncPeople').addEventListener('click', syncPeople);
     },
     async show() { await loadBorrowers(); loadShared(); },
