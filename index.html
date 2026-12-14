@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบยืม-คืนครุภัณฑ์ | วษท.เพชรบูรณ์</title>
+  <link rel="icon" href="assets/logo.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-14a" rel="stylesheet" />
+</head>
+<body>
+<div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
+
+<!-- ===== ล็อกอิน ===== -->
+<div id="loginView" class="login-wrap" style="display:none;">
+  <form class="panel login-card" id="loginForm" autocomplete="on">
+    <div class="panel-header text-center">
+      <img src="assets/logo.png" alt="" class="login-logo"><br>
+      ระบบยืม-คืนครุภัณฑ์ โสตทัศนูปกรณ์
+      <div class="small fw-normal text-muted">งานวิทยบริการและเทคโนโลยีการศึกษา วษท.เพชรบูรณ์</div>
+    </div>
+    <div class="panel-body">
+      <label class="form-label" for="loginEmail">อีเมล</label>
+      <input type="email" id="loginEmail" class="form-control mb-3" required autocomplete="username">
+      <label class="form-label" for="loginPassword">รหัสผ่าน</label>
+      <input type="password" id="loginPassword" class="form-control mb-3" required autocomplete="current-password">
+      <button class="btn-green w-100" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i> เข้าสู่ระบบ</button>
+      <div class="small text-muted mt-3">ใช้บัญชีเดียวกับ Admin ระบบหนังสือเรียนได้ · เจ้าหน้าที่ใหม่ให้ผู้ดูแลเพิ่มบัญชีและเปิดใช้งานก่อน</div>
+      <div class="text-center mt-2"><a href="https://xezaaremix.github.io/ASaETD/" class="small">← กลับหน้ารวมระบบ</a></div>
+    </div>
+  </form>
+</div>
+
+<!-- ===== ระบบ ===== -->
+<div id="appView" style="display:none;">
+<nav id="sidebar">
+  <div class="sidebar-logo">
+    <img src="assets/logo.png" alt="Logo" />
+    <div>
+      <div class="title-main">ระบบยืม-คืนครุภัณฑ์</div>
+      <div style="font-size:11px;color:#666;">วษท.เพชรบูรณ์</div>
+    </div>
+  </div>
+  <div class="nav-section-label">เมนูหลัก</div>
+  <button class="nav-link-item" data-page="borrow"><i class="bi bi-box-arrow-up-right"></i> ยืมครุภัณฑ์</button>
+  <button class="nav-link-item" data-page="return"><i class="bi bi-box-arrow-in-down-left"></i> คืนครุภัณฑ์</button>
+  <button class="nav-link-item" data-page="overview"><i class="bi bi-clipboard-data"></i> ค้างคืน / ภาพรวม <span class="badge bg-danger ms-auto" id="overdueBadge" style="display:none;"></span></button>
+  <button class="nav-link-item" data-page="history"><i class="bi bi-clock-history"></i> ประวัติการยืม-คืน</button>
+  <button class="nav-link-item" data-page="search"><i class="bi bi-search"></i> ค้นหาครุภัณฑ์</button>
+  <div class="admin-only">
+    <div class="nav-section-label">ผู้ดูแลระบบ</div>
+    <button class="nav-link-item" data-page="assets"><i class="bi bi-pc-display"></i> ทะเบียนครุภัณฑ์</button>
+    <button class="nav-link-item" data-page="borrowers"><i class="bi bi-people"></i> ผู้ยืม</button>
+    <button class="nav-link-item" data-page="staff"><i class="bi bi-person-badge"></i> เจ้าหน้าที่</button>
+    <button class="nav-link-item" data-page="labels"><i class="bi bi-qr-code"></i> พิมพ์สติกเกอร์ QR</button>
+  </div>
+  <div class="nav-section-label">ระบบอื่น</div>
+  <a class="nav-link-item" href="https://xezaaremix.github.io/Potextbooks/"><i class="bi bi-book"></i> ระบบหนังสือเรียน</a>
+  <a class="nav-link-item" href="https://xezaaremix.github.io/ASaETD/"><i class="bi bi-grid"></i> หน้ารวมระบบ</a>
+  <button class="nav-link-item" id="btnLogout"><i class="bi bi-box-arrow-right"></i> ออกจากระบบ</button>
+  <div style="flex:1"></div>
+  <div class="small text-muted px-4 py-3" id="whoami"></div>
+</nav>
+
+<header id="topbar">
+  <div class="fw-bold" style="color:var(--green-700);font-size:18px;" id="topTitle"></div>
+</header>
+
+<main id="main-content">
+  <!-- ยืม -->
+  <section id="page-borrow" class="page-section">
+    <div class="panel"><div class="panel-header"><i class="bi bi-box-arrow-up-right me-1"></i> ยืมครุภัณฑ์</div>
+      <div class="panel-body">
+        <h6 class="fw-bold text-success"><i class="bi bi-1-circle me-1"></i>ผู้ยืม</h6>
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-md-5">
+            <label class="form-label" for="borrowerCode">รหัสผู้ยืม (สแกนบัตร / พิมพ์แล้วกด Enter)</label>
+            <div class="input-group">
+              <input id="borrowerCode" class="form-control" autocomplete="off" list="borrowerList">
+              <button class="btn btn-outline-success" type="button" data-scan="borrowerCode" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
+            </div>
+            <datalist id="borrowerList"></datalist>
+          </div>
+          <div class="col-md-7"><div id="borrowerCard" class="borrower-card text-muted">ยังไม่ได้เลือกผู้ยืม</div></div>
+        </div>
+
+        <h6 class="fw-bold text-success mt-4"><i class="bi bi-2-circle me-1"></i>ครุภัณฑ์ที่ยืม</h6>
+        <div class="row g-2 mb-2">
+          <div class="col-md-5">
+            <div class="input-group">
+              <input id="borrowItemInput" class="form-control" placeholder="สแกน/พิมพ์เลขครุภัณฑ์ แล้วกด Enter" autocomplete="off">
+              <button class="btn btn-outline-success" type="button" data-scan="borrowItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>เลขครุภัณฑ์</th><th>ชื่อ / รุ่น</th><th>อุปกรณ์เสริม (ตรวจก่อนส่งมอบ)</th><th>ตรวจสอบ</th><th style="width:50px;"></th></tr></thead>
+          <tbody id="borrowItems"><tr class="empty"><td colspan="5" class="text-center text-muted">ยังไม่มีรายการ</td></tr></tbody>
+        </table></div>
+
+        <h6 class="fw-bold text-success mt-4"><i class="bi bi-3-circle me-1"></i>รายละเอียดการยืม</h6>
+        <div class="row g-2">
+          <div class="col-md-5"><label class="form-label" for="borrowPurpose">งาน / วัตถุประสงค์ <span class="text-danger">*</span></label><input id="borrowPurpose" class="form-control" maxlength="200"></div>
+          <div class="col-md-4"><label class="form-label" for="borrowPlace">สถานที่ใช้</label><input id="borrowPlace" class="form-control" maxlength="120"></div>
+          <div class="col-md-3"><label class="form-label" for="borrowDue">กำหนดคืน <span class="text-danger">*</span></label><input id="borrowDue" type="date" class="form-control"></div>
+        </div>
+        <div class="d-flex gap-2 justify-content-end mt-4 flex-wrap">
+          <button class="btn btn-outline-secondary" id="btnBorrowClear"><i class="bi bi-x-lg me-1"></i>ล้างฟอร์ม</button>
+          <button class="btn-green" id="btnBorrowCheck"><i class="bi bi-check2-square me-1"></i>ตรวจสอบข้อมูล</button>
+          <button class="btn-yellow" id="btnBorrowSave" disabled><i class="bi bi-save me-1"></i>บันทึกการยืม</button>
+        </div>
+      </div></div>
+  </section>
+
+  <!-- คืน -->
+  <section id="page-return" class="page-section">
+    <div class="panel"><div class="panel-header"><i class="bi bi-box-arrow-in-down-left me-1"></i> คืนครุภัณฑ์</div>
+      <div class="panel-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-5">
+            <label class="form-label" for="returnItemInput">เลขครุภัณฑ์ที่คืน (สแกน/พิมพ์แล้วกด Enter)</label>
+            <div class="input-group">
+              <input id="returnItemInput" class="form-control" autocomplete="off">
+              <button class="btn btn-outline-success" type="button" data-scan="returnItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>ครุภัณฑ์ / อุปกรณ์เสริม</th><th>ผู้ยืม</th><th>ยืม / กำหนดคืน</th><th style="width:170px;">สภาพ</th><th>หมายเหตุ</th><th style="width:50px;"></th></tr></thead>
+          <tbody id="returnItems"><tr class="empty"><td colspan="6" class="text-center text-muted">ยังไม่มีรายการ</td></tr></tbody>
+        </table></div>
+        <div class="d-flex gap-2 justify-content-end mt-3">
+          <button class="btn btn-outline-secondary" id="btnReturnClear"><i class="bi bi-x-lg me-1"></i>ล้างรายการ</button>
+          <button class="btn-yellow" id="btnReturnSave" disabled><i class="bi bi-save me-1"></i>บันทึกการคืน</button>
+        </div>
+      </div></div>
+  </section>
+
+  <!-- ภาพรวม -->
+  <section id="page-overview" class="page-section">
+    <div class="row g-3 mb-3" id="statCards"></div>
+    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-hourglass-split me-1"></i> รายการค้างคืน</span>
+        <button class="btn btn-sm btn-outline-success" id="btnOverviewRefresh"><i class="bi bi-arrow-clockwise"></i> รีเฟรช</button></div>
+      <div class="panel-body"><div class="table-responsive"><table class="table table-bordered align-middle small">
+        <thead class="table-success text-center"><tr><th>กำหนดคืน</th><th>ครุภัณฑ์</th><th>ผู้ยืม</th><th>โทร</th><th>งาน / สถานที่</th><th>เลขที่ใบยืม</th></tr></thead>
+        <tbody id="outstandingBody"></tbody>
+      </table></div></div></div>
+  </section>
+
+  <!-- ประวัติ -->
+  <section id="page-history" class="page-section">
+    <div class="panel"><div class="panel-header"><i class="bi bi-clock-history me-1"></i> ประวัติการยืม-คืน</div>
+      <div class="panel-body">
+        <div class="row g-2 mb-3 bg-light p-3 border rounded align-items-end">
+          <div class="col-md-2"><label class="form-label small mb-0">ยืมตั้งแต่</label><input type="date" id="hFrom" class="form-control form-control-sm"></div>
+          <div class="col-md-2"><label class="form-label small mb-0">ถึง</label><input type="date" id="hTo" class="form-control form-control-sm"></div>
+          <div class="col-md-3"><label class="form-label small mb-0">ผู้ยืม (รหัส/ชื่อ)</label><input id="hBorrower" class="form-control form-control-sm"></div>
+          <div class="col-md-2"><label class="form-label small mb-0">เลขครุภัณฑ์</label><input id="hAsset" class="form-control form-control-sm"></div>
+          <div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="hOpen"><label class="form-check-label small" for="hOpen">ยังไม่คืน</label></div></div>
+          <div class="col-md-2 d-flex gap-1"><button class="btn btn-success btn-sm flex-fill" id="btnHistorySearch"><i class="bi bi-search"></i> ค้นหา</button>
+            <button class="btn btn-outline-success btn-sm" id="btnHistoryCsv" title="ส่งออก CSV"><i class="bi bi-filetype-csv"></i></button></div>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>เลขที่ใบยืม</th><th>วันที่ยืม</th><th>ผู้ยืม</th><th>ครุภัณฑ์</th><th>งาน</th><th>กำหนดคืน</th><th>คืนเมื่อ</th><th>สภาพ</th><th>ผู้ให้ยืม / ผู้รับคืน</th></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table></div>
+        <div class="d-flex justify-content-between align-items-center small">
+          <span id="historyInfo" class="text-muted"></span>
+          <div class="btn-group btn-group-sm"><button class="btn btn-outline-success" id="hPrev">ก่อนหน้า</button><button class="btn btn-outline-success" id="hNext">ถัดไป</button></div>
+        </div>
+      </div></div>
+  </section>
+
+  <!-- ค้นหา -->
+  <section id="page-search" class="page-section">
+    <div class="panel"><div class="panel-header"><i class="bi bi-search me-1"></i> ค้นหาครุภัณฑ์</div>
+      <div class="panel-body">
+        <div class="input-group mb-3" style="max-width:520px;">
+          <input id="searchInput" class="form-control" placeholder="เลขครุภัณฑ์ หรือ ชื่อ แล้วกด Enter">
+          <button class="btn btn-outline-success" data-scan="searchInput" type="button"><i class="bi bi-camera"></i></button>
+          <button class="btn btn-success" id="btnSearch" type="button"><i class="bi bi-search"></i></button>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>เลขครุภัณฑ์</th><th>ชื่อ / รุ่น</th><th>ประเภท</th><th>ที่เก็บ</th><th>สถานะ</th><th>ผู้ถืออยู่ / กำหนดคืน</th></tr></thead>
+          <tbody id="searchBody"></tbody>
+        </table></div>
+      </div></div>
+  </section>
+
+  <!-- ทะเบียนครุภัณฑ์ -->
+  <section id="page-assets" class="page-section">
+    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-pc-display me-1"></i> ทะเบียนครุภัณฑ์</span>
+        <div class="d-flex gap-2">
+          <label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload"></i> นำเข้า CSV<input type="file" accept=".csv" id="assetCsv" hidden></label>
+          <button class="btn btn-sm btn-success" id="btnAssetAdd"><i class="bi bi-plus-lg"></i> เพิ่มครุภัณฑ์</button>
+        </div></div>
+      <div class="panel-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><input id="assetFilter" class="form-control form-control-sm" placeholder="ค้นหาเลข / ชื่อ / ประเภท"></div>
+          <div class="col-md-3"><select id="assetStatusFilter" class="form-select form-select-sm"><option value="">- ทุกสถานะ -</option></select></div>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>เลขครุภัณฑ์</th><th>ชื่อ</th><th>ประเภท</th><th>ยี่ห้อ/รุ่น</th><th>S/N</th><th>ที่เก็บ</th><th>สถานะ</th><th style="width:70px;"></th></tr></thead>
+          <tbody id="assetBody"></tbody>
+        </table></div>
+        <div class="small text-muted">CSV หัวคอลัมน์: code,name,category,model,serial_no,accessories,location,acquired_year,price,note (บันทึกเป็น UTF-8)</div>
+      </div></div>
+  </section>
+
+  <!-- ผู้ยืม -->
+  <section id="page-borrowers" class="page-section">
+    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-people me-1"></i> ผู้ยืม</span>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-sm btn-outline-success" id="btnSyncPeople" title="ดึงรายชื่อครู/บุคลากรจากระบบหนังสือเรียน"><i class="bi bi-arrow-left-right"></i> ดึงรายชื่อครูจากระบบหนังสือเรียน</button>
+          <label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload"></i> นำเข้า CSV<input type="file" accept=".csv" id="borrowerCsv" hidden></label>
+          <button class="btn btn-sm btn-success" id="btnBorrowerAdd"><i class="bi bi-plus-lg"></i> เพิ่มผู้ยืม</button>
+        </div></div>
+      <div class="panel-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><input id="borrowerFilter" class="form-control form-control-sm" placeholder="ค้นหารหัส / ชื่อ / แผนก"></div>
+          <div class="col-md-3"><select id="borrowerTypeFilter" class="form-select form-select-sm"><option value="">- ทุกประเภท -</option></select></div>
+          <div class="col-md-3"><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="borrowerShowInactive"><label class="form-check-label small" for="borrowerShowInactive">แสดงที่ปิดใช้งาน</label></div></div>
+        </div>
+        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>แผนก / ห้อง</th><th>โทร</th><th>ใช้งาน</th><th style="width:70px;"></th></tr></thead>
+          <tbody id="borrowerBody"></tbody>
+        </table></div>
+        <div class="small text-muted">CSV หัวคอลัมน์: code,full_name,type,department,phone (type = ครู / นักศึกษา / เจ้าหน้าที่)</div>
+      </div></div>
+  </section>
+
+  <!-- เจ้าหน้าที่ -->
+  <section id="page-staff" class="page-section">
+    <div class="panel"><div class="panel-header"><i class="bi bi-person-badge me-1"></i> เจ้าหน้าที่</div>
+      <div class="panel-body">
+        <div class="alert alert-success small">เพิ่มบัญชีใหม่ที่ Supabase Dashboard › Authentication › Add user แล้วกลับมาเปิดใช้งานที่หน้านี้ · Admin ของระบบหนังสือเรียนเป็นผู้ดูแลระบบนี้โดยอัตโนมัติ</div>
+        <div class="table-responsive"><table class="table table-bordered align-middle small">
+          <thead class="table-success text-center"><tr><th>ชื่อ</th><th style="width:160px;">บทบาท</th><th style="width:110px;">เปิดใช้งาน</th><th>สร้างเมื่อ</th></tr></thead>
+          <tbody id="staffBody"></tbody>
+        </table></div>
+      </div></div>
+  </section>
+
+  <!-- สติกเกอร์ QR -->
+  <section id="page-labels" class="page-section">
+    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-qr-code me-1"></i> พิมพ์สติกเกอร์ QR</span>
+        <button class="btn-yellow" id="btnLabelPrint"><i class="bi bi-printer me-1"></i>พิมพ์ที่เลือก</button></div>
+      <div class="panel-body">
+        <div class="row g-2 mb-2"><div class="col-md-4"><input id="labelFilter" class="form-control form-control-sm" placeholder="ค้นหาเลข / ชื่อ"></div></div>
+        <div class="table-responsive" style="max-height:60vh;"><table class="table table-bordered table-hover align-middle small">
+          <thead class="table-success text-center"><tr><th style="width:40px;"><input type="checkbox" class="form-check-input" id="labelAll"></th><th>เลขครุภัณฑ์</th><th>ชื่อ</th><th>สถานะ</th></tr></thead>
+          <tbody id="labelBody"></tbody>
+        </table></div>
+        <div class="small text-muted">กระดาษ A4 แบบ 3 × 8 ดวง (24 ดวงต่อแผ่น)</div>
+      </div></div>
+  </section>
+</main>
+
+<footer id="footer">ระบบยืม-คืนครุภัณฑ์ งานวิทยบริการและเทคโนโลยีการศึกษา | Copyright &copy; 2026 Develop By นายอริย์ธัช วศินโรจนโภคิน (9C)</footer>
+</div>
+
+<!-- ฟอร์มแก้ไข (ใช้ร่วมกันทั้งครุภัณฑ์และผู้ยืม) -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-lg"><form class="modal-content" id="editForm">
+    <div class="modal-header"><h5 class="modal-title" id="editTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div class="row g-2" id="editFields"></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button><button class="btn-green" type="submit"><i class="bi bi-save me-1"></i>บันทึก</button></div>
+  </form></div>
+</div>
+
+<!-- สแกนด้วยกล้อง -->
+<div class="modal fade" id="scanModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title"><i class="bi bi-camera me-1"></i> สแกน QR / บาร์โค้ด</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div id="scanReader"></div></div>
+  </div></div>
+</div>
+
+<div id="printArea"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="assets/js/config.js?v=2026-12-14a"></script>
+<script src="assets/js/core.js?v=2026-12-14a"></script>
+<script src="assets/js/loan.js?v=2026-12-14a"></script>
+<script src="assets/js/admin.js?v=2026-12-14a"></script>
+</body>
+</html>
