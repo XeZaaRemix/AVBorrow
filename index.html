@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-14e" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-14f" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
@@ -44,39 +44,36 @@
   <section id="page-borrow" class="page-section">
     <div class="panel"><div class="panel-header"><i class="bi bi-box-arrow-up-right me-1"></i> ยืมครุภัณฑ์</div>
       <div class="panel-body">
-        <h6 class="fw-bold text-success"><i class="bi bi-1-circle me-1"></i>ผู้ยืม</h6>
-        <div class="row g-2 align-items-end mb-2">
-          <div class="col-md-5">
-            <label class="form-label" for="borrowerSelect">เลือกผู้ยืม (พิมพ์ค้นหาชื่อได้)</label>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="borrowerSelect">ผู้ยืม <span class="text-danger">*</span></label>
             <select id="borrowerSelect" class="form-select"><option value="">- เลือกผู้ยืม -</option></select>
+            <div id="borrowerCard" class="small mt-1"></div>
           </div>
-          <div class="col-md-7"><div id="borrowerCard" class="borrower-card text-muted">ยังไม่ได้เลือกผู้ยืม</div></div>
+          <div class="col-md-3"><label class="form-label" for="borrowPhone">หมายเลขโทรศัพท์ <span class="text-danger">*</span></label><input id="borrowPhone" type="tel" class="form-control" maxlength="20" placeholder="08x-xxx-xxxx" autocomplete="tel"></div>
+          <div class="col-md-3"><label class="form-label" for="borrowEmail">อีเมล</label><input id="borrowEmail" type="email" class="form-control" maxlength="120" autocomplete="email"></div>
+          <div class="col-md-3"><label class="form-label" for="borrowAt">วันเวลายืม <span class="text-danger">*</span></label><input id="borrowAt" type="datetime-local" class="form-control"></div>
+          <div class="col-md-3"><label class="form-label" for="borrowDue">กำหนดวันคืน <span class="text-danger">*</span></label><input id="borrowDue" type="date" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label" for="borrowPurpose">เพื่อใช้งาน / วัตถุประสงค์ <span class="text-danger">*</span></label><input id="borrowPurpose" class="form-control" maxlength="300"></div>
+          <div class="col-md-6"><label class="form-label" for="borrowPlace">สถานที่ใช้</label><input id="borrowPlace" class="form-control" maxlength="200" list="roomList"></div>
         </div>
 
-        <h6 class="fw-bold text-success mt-4"><i class="bi bi-2-circle me-1"></i>ครุภัณฑ์ที่ยืม</h6>
-        <div class="row g-2 mb-2">
-          <div class="col-md-5">
-            <div class="input-group">
-              <input id="borrowItemInput" class="form-control" placeholder="สแกน/พิมพ์เลขครุภัณฑ์ แล้วกด Enter" autocomplete="off">
-              <button class="btn btn-outline-success" type="button" data-scan="borrowItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
-            </div>
+        <h6 class="fw-bold text-success mt-4 mb-2"><i class="bi bi-list-check me-1"></i>รายการอุปกรณ์ <span class="text-danger">*</span></h6>
+        <div id="borrowItems"></div>
+        <div class="d-flex gap-2 flex-wrap align-items-center mt-2">
+          <button class="btn btn-outline-success btn-sm" type="button" id="btnAddItem"><i class="bi bi-plus-lg me-1"></i>เพิ่มอุปกรณ์</button>
+          <div class="input-group input-group-sm" style="max-width:340px;">
+            <input id="borrowItemInput" class="form-control" placeholder="หรือสแกน/พิมพ์เลขครุภัณฑ์ แล้วกด Enter" autocomplete="off">
+            <button class="btn btn-outline-success" type="button" data-scan="borrowItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
           </div>
         </div>
-        <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
-          <thead class="table-success text-center"><tr><th>เลขครุภัณฑ์</th><th>ชื่อ / รุ่น</th><th>อุปกรณ์เสริม (ตรวจก่อนส่งมอบ)</th><th>ตรวจสอบ</th><th style="width:50px;"></th></tr></thead>
-          <tbody id="borrowItems"><tr class="empty"><td colspan="5" class="text-center text-muted">ยังไม่มีรายการ</td></tr></tbody>
-        </table></div>
 
-        <h6 class="fw-bold text-success mt-4"><i class="bi bi-3-circle me-1"></i>รายละเอียดการยืม</h6>
-        <div class="row g-2">
-          <div class="col-md-5"><label class="form-label" for="borrowPurpose">งาน / วัตถุประสงค์ <span class="text-danger">*</span></label><input id="borrowPurpose" class="form-control" maxlength="200"></div>
-          <div class="col-md-4"><label class="form-label" for="borrowPlace">สถานที่ใช้</label><input id="borrowPlace" class="form-control" maxlength="120"></div>
-          <div class="col-md-3"><label class="form-label" for="borrowDue">กำหนดคืน <span class="text-danger">*</span></label><input id="borrowDue" type="date" class="form-control"></div>
+        <div class="row g-3 mt-2">
+          <div class="col-md-6"><label class="form-label" for="borrowHandedBy">รับอุปกรณ์กับใคร (ระบุชื่อ) <span class="text-danger">*</span></label><input id="borrowHandedBy" class="form-control" maxlength="120"></div>
         </div>
         <div class="d-flex gap-2 justify-content-end mt-4 flex-wrap">
-          <button class="btn btn-outline-secondary" id="btnBorrowClear"><i class="bi bi-x-lg me-1"></i>ล้างฟอร์ม</button>
-          <button class="btn-green" id="btnBorrowCheck"><i class="bi bi-check2-square me-1"></i>ตรวจสอบข้อมูล</button>
-          <button class="btn-yellow" id="btnBorrowSave" disabled><i class="bi bi-save me-1"></i>บันทึกการยืม</button>
+          <button class="btn btn-outline-secondary" id="btnBorrowClear"><i class="bi bi-eraser me-1"></i>ล้างข้อมูล</button>
+          <button class="btn-green" id="btnBorrowSave"><i class="bi bi-save me-1"></i>บันทึกข้อมูล</button>
         </div>
       </div></div>
   </section>
@@ -85,31 +82,16 @@
   <section id="page-return" class="page-section">
     <div class="panel"><div class="panel-header"><i class="bi bi-box-arrow-in-down-left me-1"></i> คืนครุภัณฑ์</div>
       <div class="panel-body">
-        <h6 class="fw-bold text-success"><i class="bi bi-1-circle me-1"></i>ผู้ยืม</h6>
-        <div class="row g-2 align-items-end mb-2">
-          <div class="col-md-5">
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="returnBorrower">เลือกผู้ยืมที่มาคืน (พิมพ์ค้นหาชื่อได้)</label>
             <select id="returnBorrower" class="form-select"><option value="">- เลือกผู้ยืม -</option></select>
           </div>
-          <div class="col-md-7"><div id="returnBorrowerCard" class="borrower-card text-muted">ยังไม่ได้เลือกผู้ยืม</div></div>
-        </div>
-        <h6 class="fw-bold text-success mt-4"><i class="bi bi-2-circle me-1"></i>ครุภัณฑ์ที่คืน</h6>
-        <div class="row g-2 mb-2">
-          <div class="col-md-5">
-            <div class="input-group">
-              <input id="returnItemInput" class="form-control" placeholder="สแกน/พิมพ์เลขครุภัณฑ์เพื่อติ๊กคืน แล้วกด Enter" autocomplete="off">
-              <button class="btn btn-outline-success" type="button" data-scan="returnItemInput" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
-            </div>
-          </div>
         </div>
         <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
-          <thead class="table-success text-center"><tr><th style="width:70px;"><input type="checkbox" class="form-check-input" id="returnAll" title="เลือกทั้งหมด"> คืน</th><th>ครุภัณฑ์ / อุปกรณ์เสริม</th><th>ยืม / กำหนดคืน</th><th style="width:170px;">สภาพ</th><th>หมายเหตุ</th></tr></thead>
-          <tbody id="returnItems"><tr class="empty"><td colspan="5" class="text-center text-muted">เลือกผู้ยืมก่อน</td></tr></tbody>
+          <thead class="table-success text-center"><tr><th>ผู้ยืม</th><th>อุปกรณ์</th><th>เพื่อใช้งาน</th><th>ณ สถานที่</th><th>วันยืม</th><th style="width:110px;">ดำเนินการ</th></tr></thead>
+          <tbody id="returnLoans"><tr><td colspan="6" class="text-center text-muted">เลือกผู้ยืมก่อน</td></tr></tbody>
         </table></div>
-        <div class="d-flex gap-2 justify-content-end mt-3">
-          <button class="btn btn-outline-secondary" id="btnReturnClear"><i class="bi bi-x-lg me-1"></i>ล้างรายการ</button>
-          <button class="btn-yellow" id="btnReturnSave" disabled><i class="bi bi-save me-1"></i>บันทึกการคืน</button>
-        </div>
       </div></div>
   </section>
 
@@ -139,7 +121,7 @@
             <button class="btn btn-outline-success btn-sm" id="btnHistoryCsv" title="ส่งออก CSV"><i class="bi bi-filetype-csv"></i></button></div>
         </div>
         <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
-          <thead class="table-success text-center"><tr><th>เลขที่ใบยืม</th><th>วันที่ยืม</th><th>ผู้ยืม</th><th>ครุภัณฑ์</th><th>งาน</th><th>กำหนดคืน</th><th>คืนเมื่อ</th><th>สภาพ</th><th>ผู้ให้ยืม / ผู้รับคืน</th></tr></thead>
+          <thead class="table-success text-center"><tr><th>เลขที่ใบยืม</th><th>วันที่ยืม</th><th>ผู้ยืม</th><th>ครุภัณฑ์</th><th>งาน</th><th>กำหนดคืน</th><th>คืนเมื่อ</th><th>สภาพ</th><th>ส่งมอบ / รับคืน</th></tr></thead>
           <tbody id="historyBody"></tbody>
         </table></div>
         <div class="d-flex justify-content-between align-items-center small">
@@ -306,9 +288,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-14e"></script>
-<script src="assets/js/core.js?v=2026-12-14e"></script>
-<script src="assets/js/loan.js?v=2026-12-14e"></script>
-<script src="assets/js/admin.js?v=2026-12-14e"></script>
+<script src="assets/js/config.js?v=2026-12-14f"></script>
+<script src="assets/js/core.js?v=2026-12-14f"></script>
+<script src="assets/js/loan.js?v=2026-12-14f"></script>
+<script src="assets/js/admin.js?v=2026-12-14f"></script>
 </body>
 </html>

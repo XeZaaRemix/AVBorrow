@@ -6,12 +6,11 @@
   const C = window.APP_CONFIG;
   const onEnter = (id, fn) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
 
-  // ================= ยืม =================
-  const borrow = { borrower: null, items: [], checked: false };
-  let borrowerOptionsLoaded = false;
-
+  // ================= ข้อมูลใช้ร่วม =================
   const TYPE_ORDER = ['teacher', 'staff', 'student'];
   const TYPE_GROUP = { teacher: 'ครู', staff: 'บุคลากร / เจ้าหน้าที่', student: 'นักศึกษา' };
+  let borrowerOptionsLoaded = false;
+
   /** ดรอปดาวผู้ยืม (รายชื่อบุคลากรจากระบบหนังสือเรียน + ผู้ยืมที่ผู้ดูแลเพิ่ม) ใช้ทั้งหน้ายืมและหน้าคืน */
   async function loadBorrowerOptions() {
     try {
@@ -32,249 +31,255 @@
     jQuery('#' + id).select2({ theme: 'bootstrap-5', width: '100%', placeholder: '- เลือกผู้ยืม -' })
       .on('change', () => onPick($(id).value));
   }
-
-  /** ข้อมูลผู้ยืม + จำนวนของค้าง */
-  async function fetchBorrower(code) {
-    const b = await q(sb.from('borrowers').select('id, code, full_name, type, department, active' + (A.user ? ', phone' : '')).eq('code', code).maybeSingle());
-    if (!b) return null;
-    const out = await q(sb.from('v_outstanding').select('overdue_days').eq('borrower_code', code));
-    b.outstanding = out.length; b.overdue = out.filter((r) => r.overdue_days > 0).length;
-    return b;
-  }
-  function borrowerHtml(b, showOutstanding) {
-    return `<i class="bi bi-person-check-fill text-success me-1"></i><b>${esc(b.full_name)}</b>
-      · ${esc(A.BORROWER_TYPE[b.type] || b.type)}${b.department ? ' · ' + esc(b.department) : ''}${b.phone ? ' · <i class="bi bi-telephone"></i> ' + esc(b.phone) : ''}
-      ${showOutstanding && b.outstanding ? `<div class="text-danger small mt-1"><i class="bi bi-exclamation-triangle"></i> มีของค้างคืน ${b.outstanding} ชิ้น${b.overdue ? ` (เกินกำหนด ${b.overdue} ชิ้น)` : ''}</div>` : ''}`;
+  /** รายชื่อห้องจากระบบหนังสือเรียน เป็นตัวเลือกสถานที่ */
+  async function loadRooms() {
+    try {
+      const rooms = await q(sb.from('rooms').select('name').order('sort'));
+      let dl = $('roomList'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'roomList'; document.body.appendChild(dl); }
+      dl.innerHTML = rooms.map((r) => `<option value="${esc(r.name)}">`).join('');
+    } catch (e) { /* พิมพ์เองได้ */ }
   }
 
-  function setBorrowerCard() {
-    const el = $('borrowerCard');
-    const b = borrow.borrower;
-    if (!b) { el.className = 'borrower-card text-muted'; el.textContent = 'ยังไม่ได้เลือกผู้ยืม'; return; }
-    el.className = 'borrower-card ok';
-    el.innerHTML = borrowerHtml(b, true);
+  /** "YYYY-MM-DDTHH:mm" ตามเวลาไทย */
+  function nowLocalInput() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
   }
+
+  // ================= ยืม =================
+  const borrow = { borrower: null, rows: [''], assets: [] };
 
   async function pickBorrower(code) {
-    borrow.checked = false; updateBorrowSave();
-    if (!code) { borrow.borrower = null; setBorrowerCard(); return; }
-    if (borrow.borrower && borrow.borrower.code === code) return;
-    A.loading(true);
+    const card = $('borrowerCard');
+    borrow.borrower = null; card.innerHTML = '';
+    if (!code) return;
+    borrow.borrower = code;
     try {
-      borrow.borrower = await fetchBorrower(code);
-      setBorrowerCard();
-      if (borrow.borrower) $('borrowItemInput').focus();
-    } catch (e) { A.alertError(e); } finally { A.loading(false); }
+      const out = await q(sb.from('v_outstanding').select('overdue_days').eq('borrower_code', code));
+      if (out.length) {
+        const over = out.filter((r) => r.overdue_days > 0).length;
+        card.innerHTML = `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> มีอุปกรณ์ค้างคืน ${out.length} ชิ้น${over ? ` (เกินกำหนด ${over} ชิ้น)` : ''}</span>`;
+      }
+      if (A.user && !$('borrowPhone').value) {
+        const b = await q(sb.from('borrowers').select('phone').eq('code', code).maybeSingle());
+        if (b && b.phone) $('borrowPhone').value = b.phone;
+      }
+    } catch (e) { A.alertError(e); }
   }
+
+  async function loadAvailableAssets() {
+    try {
+      borrow.assets = await q(sb.from('assets').select('code, name, model, accessories').eq('status', 'available').order('code').limit(5000));
+      borrow.rows = borrow.rows.map((c) => (borrow.assets.some((a) => a.code === c) ? c : ''));
+      renderBorrowItems();
+    } catch (e) { A.alertError(e); }
+  }
+  const assetOf = (code) => borrow.assets.find((a) => a.code === code);
 
   function renderBorrowItems() {
-    const tb = $('borrowItems');
-    if (!borrow.items.length) { tb.innerHTML = '<tr class="empty"><td colspan="5" class="text-center text-muted">ยังไม่มีรายการ</td></tr>'; return; }
-    tb.innerHTML = borrow.items.map((a, i) => `<tr>
-      <td class="fw-bold">${esc(a.code)}</td>
-      <td>${esc(a.name)}${a.model ? `<div class="small text-muted">${esc(a.model)}</div>` : ''}</td>
-      <td>${a.accessories ? `<label class="form-check mb-0"><input type="checkbox" class="form-check-input acc-check" data-i="${i}" ${a.accOk ? 'checked' : ''}> ${esc(a.accessories)}</label>` : '<span class="text-muted">-</span>'}</td>
-      <td class="text-center">${A.statusBadge(a.status)}</td>
-      <td class="text-center"><button class="btn btn-sm btn-outline-danger" data-del="${i}" title="ลบ"><i class="bi bi-trash"></i></button></td></tr>`).join('');
+    jQuery('#borrowItems select').each(function () { if (jQuery(this).data('select2')) jQuery(this).select2('destroy'); });
+    $('borrowItems').innerHTML = borrow.rows.map((code, i) => {
+      const taken = new Set(borrow.rows.filter((c, j) => c && j !== i));
+      const opts = borrow.assets.filter((a) => !taken.has(a.code))
+        .map((a) => `<option value="${esc(a.code)}" ${a.code === code ? 'selected' : ''}>${esc(a.code)} — ${esc(a.name)}${a.model ? ' ' + esc(a.model) : ''}</option>`).join('');
+      const a = assetOf(code);
+      return `<div class="row g-2 align-items-start mb-2">
+        <div class="col-auto pt-2 fw-semibold text-success" style="min-width:90px;">อุปกรณ์ที่ ${i + 1}</div>
+        <div class="col">
+          <select class="form-select item-select" data-i="${i}"><option value="">- เลือกอุปกรณ์ -</option>${opts}</select>
+          ${a && a.accessories ? `<div class="small text-muted mt-1"><i class="bi bi-box-seam"></i> อุปกรณ์เสริม: ${esc(a.accessories)}</div>` : ''}
+        </div>
+        <div class="col-auto"><button class="btn btn-outline-danger" type="button" data-del="${i}" title="ลบ"><i class="bi bi-trash"></i></button></div></div>`;
+    }).join('') + (borrow.assets.length ? '' : '<div class="small text-muted">ยังไม่มีอุปกรณ์ที่ว่างให้ยืม (ผู้ดูแลเพิ่มได้ที่ จัดการระบบ › ทะเบียนครุภัณฑ์)</div>');
+    jQuery('#borrowItems .item-select').select2({ theme: 'bootstrap-5', width: '100%', placeholder: '- เลือกอุปกรณ์ -' })
+      .on('change', function () { borrow.rows[+this.dataset.i] = this.value; renderBorrowItems(); });
   }
 
-  async function addBorrowItem() {
+  function addItemRow() {
+    if (borrow.rows.length >= C.MAX_ITEMS) { Swal.fire({ icon: 'warning', text: `ยืมได้ครั้งละไม่เกิน ${C.MAX_ITEMS} ชิ้น` }); return; }
+    borrow.rows.push(''); renderBorrowItems();
+    jQuery('#borrowItems .item-select').last().select2('open');
+  }
+
+  async function scanBorrowItem() {
     const input = $('borrowItemInput');
     const code = A.normalizeCode(input.value);
     input.value = '';
     if (!code) return;
-    if (borrow.items.some((x) => x.code === code)) { A.toast(`${code} อยู่ในรายการแล้ว`, 'info'); return; }
-    if (borrow.items.length >= C.MAX_ITEMS) { Swal.fire({ icon: 'warning', text: `ยืมได้ครั้งละไม่เกิน ${C.MAX_ITEMS} ชิ้น` }); return; }
-    A.loading(true);
-    try {
-      const a = await q(sb.from('v_assets_current').select('code, name, model, accessories, status, borrower_name, due_date').eq('code', code).maybeSingle());
-      if (!a) { Swal.fire({ icon: 'warning', text: `ไม่พบเลขครุภัณฑ์ "${code}"` }); return; }
-      if (a.status !== 'available') {
-        const extra = a.status === 'borrowed' ? ` โดย ${a.borrower_name} (กำหนดคืน ${A.fmtDate(a.due_date)})` : '';
-        Swal.fire({ icon: 'warning', titleText: `${code} ยืมไม่ได้`, text: `สถานะ: ${A.STATUS[a.status][0]}${extra}` });
-        return;
-      }
-      a.accOk = !a.accessories;
-      borrow.items.push(a); borrow.checked = false; updateBorrowSave();
-      renderBorrowItems();
-    } catch (e) { A.alertError(e); } finally { A.loading(false); input.focus(); }
+    if (borrow.rows.includes(code)) { A.toast(`${code} อยู่ในรายการแล้ว`, 'info'); return; }
+    if (!assetOf(code)) {
+      try {
+        const a = await q(sb.from('v_assets_current').select('status, borrower_name, due_date').eq('code', code).maybeSingle());
+        Swal.fire({ icon: 'warning', titleText: `${code} ยืมไม่ได้`, text: !a ? 'ไม่พบเลขครุภัณฑ์นี้' : `สถานะ: ${A.STATUS[a.status][0]}${a.status === 'borrowed' ? ` โดย ${a.borrower_name} (กำหนดคืน ${A.fmtDate(a.due_date + 'T12:00:00')})` : ''}` });
+      } catch (e) { A.alertError(e); }
+      return;
+    }
+    const empty = borrow.rows.indexOf('');
+    if (empty >= 0) borrow.rows[empty] = code;
+    else if (borrow.rows.length < C.MAX_ITEMS) borrow.rows.push(code);
+    else { Swal.fire({ icon: 'warning', text: `ยืมได้ครั้งละไม่เกิน ${C.MAX_ITEMS} ชิ้น` }); return; }
+    renderBorrowItems();
+    input.focus();
   }
 
   function borrowProblems() {
     const p = [];
-    if (!borrow.borrower) p.push('ยังไม่ได้เลือกผู้ยืม');
-    if (!borrow.items.length) p.push('ยังไม่มีครุภัณฑ์ที่ยืม');
-    const noAcc = borrow.items.filter((a) => !a.accOk).map((a) => a.code);
-    if (noAcc.length) p.push('ยังไม่ได้ติ๊กตรวจอุปกรณ์เสริม: ' + noAcc.join(', '));
-    if (!$('borrowPurpose').value.trim()) p.push('ยังไม่ได้ระบุงาน / วัตถุประสงค์');
-    const due = $('borrowDue').value;
-    if (!due) p.push('ยังไม่ได้ระบุกำหนดคืน');
-    else if (due < A.isoToday()) p.push('กำหนดคืนต้องไม่ก่อนวันนี้');
+    const at = $('borrowAt').value; const due = $('borrowDue').value;
+    if (!borrow.borrower) p.push('ผู้ยืม');
+    const phone = $('borrowPhone').value.trim();
+    if (!phone) p.push('หมายเลขโทรศัพท์'); else if (!/^[0-9 +()-]{9,20}$/.test(phone)) p.push('หมายเลขโทรศัพท์ไม่ถูกต้อง');
+    const email = $('borrowEmail').value.trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) p.push('อีเมลไม่ถูกต้อง');
+    if (!at) p.push('วันเวลายืม');
+    if (!due) p.push('กำหนดวันคืน'); else if (at && due < at.slice(0, 10)) p.push('กำหนดวันคืนต้องไม่ก่อนวันยืม');
+    if (!$('borrowPurpose').value.trim()) p.push('เพื่อใช้งาน / วัตถุประสงค์');
+    if (!borrow.rows.some(Boolean)) p.push('รายการอุปกรณ์ (อย่างน้อย 1 ชิ้น)');
+    if (!$('borrowHandedBy').value.trim()) p.push('รับอุปกรณ์กับใคร');
     return p;
-  }
-  function updateBorrowSave() { $('btnBorrowSave').disabled = !borrow.checked; }
-
-  function checkBorrow() {
-    const p = borrowProblems();
-    if (p.length) { borrow.checked = false; updateBorrowSave(); Swal.fire({ icon: 'warning', titleText: 'ข้อมูลยังไม่ครบ', html: '<ul class="text-start mb-0">' + p.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' }); return; }
-    borrow.checked = true; updateBorrowSave();
-    A.toast('ข้อมูลครบ กดบันทึกการยืมได้');
   }
 
   async function saveBorrow() {
     const p = borrowProblems();
-    if (p.length) { borrow.checked = false; updateBorrowSave(); return checkBorrow(); }
-    const b = borrow.borrower;
-    const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันการยืม',
-      html: `ผู้ยืม <b>${esc(b.full_name)}</b><br>จำนวน <b>${borrow.items.length}</b> ชิ้น · คืนภายใน <b>${esc(A.fmtDate($('borrowDue').value + 'T12:00:00'))}</b>`,
-      showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
+    if (p.length) { Swal.fire({ icon: 'warning', titleText: 'กรอกข้อมูลไม่ครบ', html: '<ul class="text-start mb-0">' + p.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' }); return; }
+    const codes = borrow.rows.filter(Boolean);
+    const name = $('borrowerSelect').selectedOptions[0].textContent;
+    const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันบันทึกการยืม',
+      html: `ผู้ยืม <b>${esc(name)}</b><br>อุปกรณ์ <b>${codes.length}</b> ชิ้น · คืนภายใน <b>${esc(A.fmtDate($('borrowDue').value + 'T12:00:00'))}</b>`,
+      showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
     if (!ok.isConfirmed) return;
     A.loading(true);
     try {
       const r = await q(sb.rpc('borrow_assets', {
-        p_borrower_code: b.code, p_asset_codes: borrow.items.map((a) => a.code),
+        p_borrower_code: borrow.borrower, p_asset_codes: codes,
         p_purpose: $('borrowPurpose').value.trim(), p_place: $('borrowPlace').value.trim(), p_due_date: $('borrowDue').value,
+        p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(),
+        p_borrowed_at: $('borrowAt').value + ':00+07:00', p_handed_by: $('borrowHandedBy').value.trim(),
       }));
+      const handedBy = $('borrowHandedBy').value;
       clearBorrow();
+      $('borrowHandedBy').value = handedBy; // ผู้ส่งมอบมักเป็นคนเดิมทั้งวัน
       A.refreshOverdueBadge();
-      if (ret.borrower) pickReturnBorrower(ret.borrower.code, true);
       Swal.fire({ icon: 'success', titleText: 'บันทึกการยืมแล้ว', html: `เลขที่ใบยืม <b>${esc(r.loan_no)}</b><br>${r.count} ชิ้น · กำหนดคืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}` });
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
   function clearBorrow() {
-    borrow.borrower = null; borrow.items = []; borrow.checked = false;
-    ['borrowItemInput', 'borrowPurpose', 'borrowPlace'].forEach((id) => { $(id).value = ''; });
     jQuery('#borrowerSelect').val('').trigger('change.select2');
+    borrow.borrower = null; $('borrowerCard').innerHTML = '';
+    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput', 'borrowHandedBy'].forEach((id) => { $(id).value = ''; });
+    $('borrowAt').value = nowLocalInput();
     $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
-    setBorrowerCard(); renderBorrowItems(); updateBorrowSave();
+    borrow.rows = [''];
+    loadAvailableAssets();
   }
 
   A.pages.borrow = {
     init() {
+      initBorrowerSelect('borrowerSelect', pickBorrower);
+      $('borrowAt').value = nowLocalInput();
       $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
       $('borrowDue').min = A.isoToday();
-      initBorrowerSelect('borrowerSelect', pickBorrower);
-      onEnter('borrowItemInput', addBorrowItem);
+      $('borrowAt').addEventListener('change', () => { $('borrowDue').min = $('borrowAt').value.slice(0, 10); });
+      $('btnAddItem').addEventListener('click', addItemRow);
+      onEnter('borrowItemInput', scanBorrowItem);
       $('borrowItems').addEventListener('click', (e) => {
         const d = e.target.closest('[data-del]');
-        if (d) { borrow.items.splice(+d.dataset.del, 1); borrow.checked = false; updateBorrowSave(); renderBorrowItems(); }
+        if (!d) return;
+        borrow.rows.splice(+d.dataset.del, 1);
+        if (!borrow.rows.length) borrow.rows = [''];
+        renderBorrowItems();
       });
-      $('borrowItems').addEventListener('change', (e) => {
-        if (e.target.classList.contains('acc-check')) { borrow.items[+e.target.dataset.i].accOk = e.target.checked; borrow.checked = false; updateBorrowSave(); }
-      });
-      ['borrowPurpose', 'borrowPlace', 'borrowDue'].forEach((id) => $(id).addEventListener('input', () => { borrow.checked = false; updateBorrowSave(); }));
-      $('btnBorrowCheck').addEventListener('click', checkBorrow);
       $('btnBorrowSave').addEventListener('click', saveBorrow);
-      $('btnBorrowClear').addEventListener('click', clearBorrow);
+      $('btnBorrowClear').addEventListener('click', async () => {
+        const ok = await Swal.fire({ icon: 'question', text: 'ล้างข้อมูลที่กรอกทั้งหมด?', showCancelButton: true, confirmButtonText: 'ล้างข้อมูล', cancelButtonText: 'ยกเลิก' });
+        if (ok.isConfirmed) clearBorrow();
+      });
+      loadRooms();
     },
-    show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); if (borrow.borrower) setTimeout(() => $('borrowItemInput').focus(), 50); },
+    show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); loadAvailableAssets(); },
     reloadBorrowers: () => loadBorrowerOptions(),
   };
 
   // ================= คืน =================
-  // เลือกผู้ยืมก่อน แล้วแสดงของที่ยังค้างของคนนั้นให้ติ๊กคืน (สแกนเลขครุภัณฑ์เพื่อติ๊กก็ได้)
-  const ret = { borrower: null, items: [] };
+  // เลือกผู้ยืม -> แสดงรายการที่ยังค้าง -> กด "คืน" -> ป๊อปอัประบุคืนกับใคร / สถานที่ (วันเวลาคืนบันทึกอัตโนมัติ)
+  const ret = { borrower: '', loans: [], lastReceiver: '' };
 
-  function renderReturnItems() {
-    const tb = $('returnItems');
-    const picked = ret.items.filter((r) => r.pick).length;
-    $('btnReturnSave').disabled = !picked;
-    $('btnReturnSave').innerHTML = `<i class="bi bi-save me-1"></i>บันทึกการคืน${picked ? ` (${picked} ชิ้น)` : ''}`;
-    $('returnAll').checked = ret.items.length > 0 && picked === ret.items.length;
-    if (!ret.borrower) { tb.innerHTML = '<tr class="empty"><td colspan="5" class="text-center text-muted">เลือกผู้ยืมก่อน</td></tr>'; return; }
-    if (!ret.items.length) { tb.innerHTML = '<tr class="empty"><td colspan="5" class="text-center text-muted">ผู้ยืมคนนี้ไม่มีของค้างคืน</td></tr>'; return; }
-    tb.innerHTML = ret.items.map((r, i) => `<tr class="${r.overdue_days > 0 ? 'overdue' : ''}">
-      <td class="text-center"><input type="checkbox" class="form-check-input ret-pick" data-i="${i}" ${r.pick ? 'checked' : ''}></td>
-      <td><b>${esc(r.asset_code)}</b> ${esc(r.asset_name)}${r.accessories ? `<div class="small text-muted"><i class="bi bi-box-seam"></i> ${esc(r.accessories)}</div>` : ''}<div class="small text-muted">${esc(r.loan_no)} · ${esc(r.purpose)}</div></td>
-      <td class="small">${esc(A.fmtDate(r.borrowed_at))}<br>คืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}${r.overdue_days > 0 ? `<div class="text-danger fw-bold">เกิน ${r.overdue_days} วัน</div>` : ''}</td>
-      <td><select class="form-select form-select-sm ret-cond" data-i="${i}" ${r.pick ? '' : 'disabled'}>${Object.entries(A.CONDITION).map(([k, v]) => `<option value="${k}" ${r.condition === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></td>
-      <td><input class="form-control form-control-sm ret-note" data-i="${i}" value="${esc(r.note)}" maxlength="200" ${r.pick ? '' : 'disabled'} placeholder="${r.condition === 'ok' ? '' : 'ระบุรายละเอียด'}"></td></tr>`).join('');
-  }
-
-  function setReturnCard() {
-    const el = $('returnBorrowerCard');
-    if (!ret.borrower) { el.className = 'borrower-card text-muted'; el.textContent = 'ยังไม่ได้เลือกผู้ยืม'; return; }
-    el.className = 'borrower-card ok';
-    el.innerHTML = borrowerHtml(ret.borrower, false) + `<div class="small mt-1">ค้างคืน ${ret.items.length} ชิ้น${ret.borrower.overdue ? ` · <span class="text-danger">เกินกำหนด ${ret.borrower.overdue} ชิ้น</span>` : ''}</div>`;
-  }
-
-  async function pickReturnBorrower(code, force) {
-    if (!code) { ret.borrower = null; ret.items = []; setReturnCard(); renderReturnItems(); return; }
-    if (!force && ret.borrower && ret.borrower.code === code) return;
+  async function loadReturnLoans() {
+    const tb = $('returnLoans');
+    if (!ret.borrower) { ret.loans = []; tb.innerHTML = '<tr><td colspan="6" class="text-center text-muted">เลือกผู้ยืมก่อน</td></tr>'; return; }
     A.loading(true);
     try {
-      const [b, rows] = await Promise.all([fetchBorrower(code), q(sb.from('v_outstanding').select('*').eq('borrower_code', code).order('due_date').order('loan_no'))]);
-      const acc = rows.length ? await q(sb.from('assets').select('code, accessories').in('code', rows.map((r) => r.asset_code))) : [];
-      const accOf = Object.fromEntries(acc.map((a) => [a.code, a.accessories]));
-      ret.borrower = b;
-      ret.items = rows.map((r) => ({ ...r, accessories: accOf[r.asset_code], pick: false, condition: 'ok', note: '' }));
-      setReturnCard(); renderReturnItems();
-      $('returnItemInput').focus();
+      const rows = await q(sb.from('v_outstanding').select('*').eq('borrower_code', ret.borrower).order('borrowed_at').order('asset_code'));
+      const byLoan = new Map();
+      rows.forEach((r) => { if (!byLoan.has(r.loan_id)) byLoan.set(r.loan_id, { ...r, items: [] }); byLoan.get(r.loan_id).items.push(r); });
+      ret.loans = [...byLoan.values()];
+      tb.innerHTML = ret.loans.length ? ret.loans.map((l, i) => {
+        const over = Math.max(...l.items.map((x) => x.overdue_days));
+        return `<tr class="${over > 0 ? 'overdue' : ''}">
+          <td>${esc(l.borrower_name)}${l.phone ? `<div class="small text-muted"><i class="bi bi-telephone"></i> ${esc(l.phone)}</div>` : ''}</td>
+          <td>${l.items.map((x) => `<div><b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}</div>`).join('')}</td>
+          <td>${esc(l.purpose)}</td>
+          <td>${esc(l.place || '')}</td>
+          <td class="text-nowrap">${esc(A.fmtDateTime(l.borrowed_at))}<div class="small ${over > 0 ? 'text-danger fw-bold' : 'text-muted'}">กำหนดคืน ${esc(A.fmtDate(l.due_date + 'T12:00:00'))}${over > 0 ? ` (เกิน ${over} วัน)` : ''}</div></td>
+          <td class="text-center"><button class="btn-yellow btn-sm px-3 py-1" data-return="${i}"><i class="bi bi-box-arrow-in-down-left me-1"></i>คืน</button></td></tr>`;
+      }).join('') : '<tr><td colspan="6" class="text-center text-muted">ผู้ยืมคนนี้ไม่มีอุปกรณ์ค้างคืน</td></tr>';
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
-  /** สแกนเลขครุภัณฑ์: ติ๊กคืนชิ้นนั้น (ถ้ายังไม่ได้เลือกผู้ยืม จะเลือกผู้ยืมของชิ้นนั้นให้) */
-  async function scanReturnItem() {
-    const input = $('returnItemInput');
-    const code = A.normalizeCode(input.value);
-    input.value = '';
-    if (!code) return;
-    let it = ret.items.find((x) => x.asset_code === code);
-    if (!it) {
-      A.loading(true);
-      try {
-        const r = await q(sb.from('v_outstanding').select('borrower_code, borrower_name').eq('asset_code', code).maybeSingle());
-        if (!r) {
-          const a = await q(sb.from('assets').select('status').eq('code', code).maybeSingle());
-          Swal.fire({ icon: 'warning', text: a ? `${code} ไม่มีรายการยืมค้าง (สถานะ: ${A.STATUS[a.status][0]})` : `ไม่พบเลขครุภัณฑ์ "${code}"` });
-          return;
-        }
-        if (ret.borrower && ret.borrower.code !== r.borrower_code) {
-          Swal.fire({ icon: 'warning', titleText: `${code} ไม่ใช่ของผู้ยืมคนนี้`, text: `ชิ้นนี้ยืมโดย ${r.borrower_name} ให้เปลี่ยนผู้ยืมก่อน` });
-          return;
-        }
-        jQuery('#returnBorrower').val(r.borrower_code).trigger('change.select2');
-        await pickReturnBorrower(r.borrower_code);
-        it = ret.items.find((x) => x.asset_code === code);
-      } catch (e) { A.alertError(e); return; } finally { A.loading(false); }
-    }
-    if (it) { it.pick = true; renderReturnItems(); }
-    input.focus();
-  }
-
-  async function saveReturn() {
-    const items = ret.items.filter((r) => r.pick);
-    if (!items.length) return;
-    const missing = items.filter((r) => r.condition !== 'ok' && !r.note.trim()).map((r) => r.asset_code);
-    if (missing.length) { Swal.fire({ icon: 'warning', text: 'กรุณาระบุหมายเหตุของชิ้นที่ชำรุด/ไม่ครบ: ' + missing.join(', ') }); return; }
-    const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันการคืน', html: `<b>${esc(ret.borrower.full_name)}</b> คืน ${items.length} ชิ้น`, showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
-    if (!ok.isConfirmed) return;
+  async function openReturn(loan) {
+    const condOpts = Object.entries(A.CONDITION).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    const res = await Swal.fire({
+      titleText: 'คืนอุปกรณ์',
+      width: 720,
+      html: `<div class="text-start">
+        <div class="small mb-2">ผู้ยืม <b>${esc(loan.borrower_name)}</b> · ${esc(loan.purpose)}${loan.place ? ' · ' + esc(loan.place) : ''}</div>
+        <table class="table table-sm table-bordered align-middle small mb-3"><thead class="table-success text-center"><tr><th style="width:40px;">คืน</th><th>อุปกรณ์</th><th style="width:150px;">สภาพ</th><th>หมายเหตุ</th></tr></thead><tbody>
+        ${loan.items.map((x, i) => `<tr><td class="text-center"><input type="checkbox" class="form-check-input rt-pick" data-i="${i}" checked></td>
+          <td><b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}${x.accessories ? `<div class="text-muted"><i class="bi bi-box-seam"></i> ${esc(x.accessories)}</div>` : ''}</td>
+          <td><select class="form-select form-select-sm rt-cond" data-i="${i}">${condOpts}</select></td>
+          <td><input class="form-control form-control-sm rt-note" data-i="${i}" maxlength="200"></td></tr>`).join('')}
+        </tbody></table>
+        <div class="row g-2">
+          <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร (ระบุชื่อ) <span class="text-danger">*</span></label><input id="rtBy" class="form-control" maxlength="120" value="${esc(ret.lastReceiver)}"></div>
+          <div class="col-md-6"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200" list="roomList"></div>
+        </div>
+        <div class="small text-muted mt-2"><i class="bi bi-clock"></i> วันเวลาคืนบันทึกอัตโนมัติเมื่อกดบันทึก</div></div>`,
+      showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
+      focusConfirm: false,
+      didOpen: (pop) => { pop.querySelector('#rtBy').focus(); },
+      preConfirm: () => {
+        const pop = Swal.getPopup();
+        const items = loan.items.map((x, i) => ({
+          code: x.asset_code, pick: pop.querySelector(`.rt-pick[data-i="${i}"]`).checked,
+          condition: pop.querySelector(`.rt-cond[data-i="${i}"]`).value, note: pop.querySelector(`.rt-note[data-i="${i}"]`).value.trim(),
+        })).filter((x) => x.pick);
+        const by = pop.querySelector('#rtBy').value.trim();
+        if (!items.length) { Swal.showValidationMessage('ติ๊กอุปกรณ์ที่คืนอย่างน้อย 1 ชิ้น'); return false; }
+        if (!by) { Swal.showValidationMessage('กรุณาระบุชื่อ คืนกับใคร'); return false; }
+        const noNote = items.filter((x) => x.condition !== 'ok' && !x.note).map((x) => x.code);
+        if (noNote.length) { Swal.showValidationMessage('ระบุหมายเหตุของชิ้นที่ชำรุด/ไม่ครบ: ' + noNote.join(', ')); return false; }
+        return { items: items.map(({ code, condition, note }) => ({ code, condition, note })), by, place: pop.querySelector('#rtPlace').value.trim() };
+      },
+    });
+    if (!res.isConfirmed) return;
     A.loading(true);
     try {
-      const r = await q(sb.rpc('return_assets', { p_items: items.map((x) => ({ code: x.asset_code, condition: x.condition, note: x.note })) }));
+      const r = await q(sb.rpc('return_assets', { p_items: res.value.items, p_received_by: res.value.by, p_place: res.value.place }));
+      ret.lastReceiver = res.value.by;
       A.refreshOverdueBadge();
+      await loadReturnLoans();
       const extra = [r.damaged ? `ส่งซ่อม ${r.damaged} ชิ้น` : '', r.check ? `รอตรวจสอบ ${r.check} ชิ้น` : ''].filter(Boolean).join(' · ');
-      await pickReturnBorrower(ret.borrower.code, true);
-      Swal.fire({ icon: 'success', titleText: 'บันทึกการคืนแล้ว', text: `${r.count} ชิ้น${extra ? ' · ' + extra : ''}${ret.items.length ? ` · ยังค้างอีก ${ret.items.length} ชิ้น` : ''}` });
+      Swal.fire({ icon: 'success', titleText: 'บันทึกการคืนแล้ว', text: `${r.count} ชิ้น · ${A.fmtDateTime(new Date())}${extra ? ' · ' + extra : ''}` });
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
   A.pages.return = {
     init() {
-      initBorrowerSelect('returnBorrower', (code) => pickReturnBorrower(code));
-      onEnter('returnItemInput', scanReturnItem);
-      $('returnAll').addEventListener('change', (e) => { ret.items.forEach((r) => { r.pick = e.target.checked; }); renderReturnItems(); });
-      $('returnItems').addEventListener('change', (e) => {
-        const i = +e.target.dataset.i;
-        if (e.target.classList.contains('ret-pick')) { ret.items[i].pick = e.target.checked; renderReturnItems(); }
-        if (e.target.classList.contains('ret-cond')) { ret.items[i].condition = e.target.value; renderReturnItems(); }
-      });
-      $('returnItems').addEventListener('input', (e) => { if (e.target.classList.contains('ret-note')) ret.items[+e.target.dataset.i].note = e.target.value; });
-      $('btnReturnSave').addEventListener('click', saveReturn);
-      $('btnReturnClear').addEventListener('click', () => { jQuery('#returnBorrower').val('').trigger('change.select2'); pickReturnBorrower(''); });
+      initBorrowerSelect('returnBorrower', (code) => { ret.borrower = code; loadReturnLoans(); });
+      $('returnLoans').addEventListener('click', (e) => { const b = e.target.closest('[data-return]'); if (b) openReturn(ret.loans[+b.dataset.return]); });
     },
-    show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); else if (ret.borrower) pickReturnBorrower(ret.borrower.code, true); },
+    show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); else if (ret.borrower) loadReturnLoans(); },
   };
 
   // ================= ค้างคืน / ภาพรวม =================
@@ -316,7 +321,7 @@
     if ($('hOpen').checked) x = x.is('returned_at', null);
     return x.order('borrowed_at', { ascending: false }).order('item_id', { ascending: false });
   }
-  const condText = (r) => r.return_condition ? `${A.CONDITION[r.return_condition]}${r.return_note ? ' · ' + r.return_note : ''}` : '';
+  const condText = (r) => r.return_condition ? `${A.CONDITION[r.return_condition]}${r.return_note ? ' · ' + r.return_note : ''}${r.return_place ? ' · คืนที่ ' + r.return_place : ''}` : '';
   async function loadHistory() {
     A.loading(true);
     try {
@@ -329,7 +334,7 @@
         <td class="small text-nowrap">${esc(A.fmtDate(r.due_date + 'T12:00:00'))}</td>
         <td class="small text-nowrap">${r.returned_at ? esc(A.fmtDateTime(r.returned_at)) : '<span class="badge bg-warning text-dark">ยังไม่คืน</span>'}</td>
         <td class="small">${esc(condText(r))}</td>
-        <td class="small">${esc(r.lent_by || '')}${r.received_by ? ' / ' + esc(r.received_by) : ''}</td></tr>`).join('')
+        <td class="small">${r.lent_by ? 'ส่งมอบ: ' + esc(r.lent_by) : ''}${r.received_by ? '<br>รับคืน: ' + esc(r.received_by) : ''}</td></tr>`).join('')
         : '<tr><td colspan="9" class="text-center text-muted">ไม่พบรายการ</td></tr>';
       const start = count ? hPage * PAGE + 1 : 0;
       $('historyInfo').textContent = `แสดง ${start}–${Math.min(count, (hPage + 1) * PAGE)} จาก ${count} รายการ`;
@@ -346,9 +351,9 @@
         if (part.length < 1000) break;
       }
       A.downloadCsv(`ประวัติยืมคืน_${A.isoToday()}.csv`, [
-        ['เลขที่ใบยืม', 'วันที่ยืม', 'รหัสผู้ยืม', 'ผู้ยืม', 'เลขครุภัณฑ์', 'ครุภัณฑ์', 'งาน', 'สถานที่', 'กำหนดคืน', 'คืนเมื่อ', 'สภาพ', 'หมายเหตุ', 'ผู้ให้ยืม', 'ผู้รับคืน'],
-        ...rows.map((r) => [r.loan_no, A.fmtDateTime(r.borrowed_at), r.borrower_code, r.borrower_name, r.asset_code, r.asset_name, r.purpose, r.place,
-          A.fmtDate(r.due_date + 'T12:00:00'), A.fmtDateTime(r.returned_at), r.return_condition ? A.CONDITION[r.return_condition] : 'ยังไม่คืน', r.return_note, r.lent_by, r.received_by]),
+        ['เลขที่ใบยืม', 'วันเวลายืม', 'รหัสผู้ยืม', 'ผู้ยืม', 'โทรศัพท์', 'อีเมล', 'เลขครุภัณฑ์', 'ครุภัณฑ์', 'เพื่อใช้งาน', 'สถานที่ใช้', 'กำหนดคืน', 'รับอุปกรณ์กับ', 'วันเวลาคืน', 'คืนกับ', 'สถานที่คืน', 'สภาพ', 'หมายเหตุ'],
+        ...rows.map((r) => [r.loan_no, A.fmtDateTime(r.borrowed_at), r.borrower_code, r.borrower_name, r.phone, r.email, r.asset_code, r.asset_name, r.purpose, r.place,
+          A.fmtDate(r.due_date + 'T12:00:00'), r.lent_by, A.fmtDateTime(r.returned_at), r.received_by, r.return_place, r.return_condition ? A.CONDITION[r.return_condition] : 'ยังไม่คืน', r.return_note]),
       ]);
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
