@@ -99,40 +99,46 @@
 
   const TITLES = {
     borrow: 'ยืมครุภัณฑ์', return: 'คืนครุภัณฑ์', overview: 'ค้างคืน / ภาพรวม', history: 'ประวัติการยืม-คืน',
-    search: 'ค้นหาครุภัณฑ์', assets: 'ทะเบียนครุภัณฑ์', borrowers: 'ผู้ยืม', staff: 'เจ้าหน้าที่', labels: 'พิมพ์สติกเกอร์ QR',
+    search: 'ค้นหาครุภัณฑ์', admin: 'จัดการระบบ (Admin)',
   };
-  const ADMIN_PAGES = ['assets', 'borrowers', 'staff', 'labels'];
+  const ADMIN_TABS = ['assets', 'borrowers', 'staff', 'labels'];
+  let adminTab = 'assets';
 
   function showPage(name) {
     if (!TITLES[name]) name = 'borrow';
-    if (ADMIN_PAGES.includes(name) && !App.isAdmin) { name = 'borrow'; }
+    if (name === 'admin' && !App.isAdmin) { openAdminLogin(); return; }
     document.querySelectorAll('.page-section').forEach((s) => s.classList.toggle('active', s.id === 'page-' + name));
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
     $('topTitle').textContent = TITLES[name];
     App.current = name;
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+    if (name === 'admin') { showAdminTab(adminTab); return; }
     const p = App.pages[name];
+    if (p && p.show) p.show();
+  }
+
+  function showAdminTab(tab) {
+    if (!ADMIN_TABS.includes(tab)) tab = 'assets';
+    adminTab = tab;
+    document.querySelectorAll('#adminTabs .nav-link').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.admin-sub-page').forEach((d) => { d.style.display = d.id === 'admin-sub-' + tab ? '' : 'none'; });
+    const p = App.pages[tab];
     if (p && p.show) p.show();
   }
   App.showPage = showPage;
 
-  function showApp() {
-    $('loginView').style.display = 'none';
-    $('appView').style.display = '';
+  /** กดเมนู Admin: ล็อกอินแล้วเข้าได้เลย ยังไม่ล็อกอินเปิดป๊อปอัป */
+  function openAdminLogin() {
+    if (App.user && !App.isAdmin) { Swal.fire({ icon: 'warning', text: 'บัญชีนี้ไม่มีสิทธิ์ผู้ดูแลระบบ' }); return; }
+    bootstrap.Modal.getOrCreateInstance($('adminLoginModal')).show();
   }
-  function showLogin() {
-    $('appView').style.display = 'none';
-    $('loginView').style.display = '';
-    setTimeout(() => $('loginEmail').focus(), 50);
-  }
-  App.showLogin = showLogin;
 
-  function setGuestUi() {
+  function setAuthUi() {
     document.body.classList.toggle('is-admin', App.isAdmin);
-    document.body.classList.toggle('is-auth', !!App.user);
-    $('whoami').innerHTML = App.user ? '' : '<i class="bi bi-person"></i> ผู้ใช้ทั่วไป (ไม่ได้ล็อกอิน)';
+    $('btnLogoutAdmin').style.display = App.user ? '' : 'none';
   }
 
+  let wantAdmin = false;
   async function enterApp(session) {
     App.user = session.user;
     loading(true);
@@ -140,26 +146,21 @@
       const [{ data: staff }, { data: admin }] = await Promise.all([sb.rpc('av_is_staff'), sb.rpc('av_is_admin')]);
       if (!staff) {
         await sb.auth.signOut();
-        Swal.fire({ icon: 'warning', titleText: 'บัญชียังไม่ได้เปิดใช้งาน', text: 'ให้ผู้ดูแลระบบเปิดใช้งานบัญชีนี้ที่เมนู "เจ้าหน้าที่" ก่อน' });
+        Swal.fire({ icon: 'warning', titleText: 'ไม่มีสิทธิ์เข้าใช้งาน', text: 'บัญชีนี้ไม่ใช่ผู้ดูแลระบบหรือยังไม่ได้เปิดใช้งาน' });
         return;
       }
       App.isAdmin = !!admin;
-      setGuestUi();
-      const { data: prof } = await sb.from('profiles').select('full_name, role').eq('id', App.user.id).maybeSingle();
-      $('whoami').innerHTML = `<i class="bi bi-person-circle"></i> ${esc((prof && prof.full_name) || App.user.email)}<br><span class="text-success">${App.isAdmin ? 'ผู้ดูแลระบบ' : 'เจ้าหน้าที่'}</span>`;
-      showApp();
-      showPage(location.hash.slice(1) || (App.isAdmin ? 'assets' : 'borrow'));
+      setAuthUi();
       resetIdle();
+      if (wantAdmin || location.hash === '#admin') { wantAdmin = false; showPage(App.isAdmin ? 'admin' : (App.current || 'borrow')); }
     } catch (e) { alertError(e); } finally { loading(false); }
   }
 
   function leaveApp() {
     App.user = null; App.isAdmin = false;
-    setGuestUi();
-    $('loginPassword').value = '';
+    setAuthUi();
     clearTimeout(idleTimer);
-    showApp();
-    showPage(location.hash.slice(1) || 'borrow');
+    if (!App.current || App.current === 'admin') showPage(location.hash === '#admin' || !location.hash ? 'borrow' : location.hash.slice(1));
   }
 
   async function refreshOverdueBadge() {
@@ -213,25 +214,29 @@
   // ---------- เริ่มทำงาน ----------
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
-    $('btnLogout').addEventListener('click', () => sb.auth.signOut());
-    $('btnLogin').addEventListener('click', showLogin);
-    $('btnLoginBack').addEventListener('click', showApp);
+    $('btnLogoutAdmin').addEventListener('click', async () => { await sb.auth.signOut(); toast('ออกจากระบบ Admin แล้ว'); showPage('borrow'); });
+    document.querySelectorAll('#adminTabs .nav-link').forEach((b) => b.addEventListener('click', () => showAdminTab(b.dataset.tab)));
+    $('adminLoginModal').addEventListener('shown.bs.modal', () => $('adminUser').focus());
     Object.values(App.pages).forEach((p) => p.init && !p._inited && (p.init(), p._inited = true));
-    setGuestUi();
+    setAuthUi();
     refreshOverdueBadge();
-    $('loginForm').addEventListener('submit', async (ev) => {
+    $('formAdminLogin').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       loading(true);
-      const { error } = await sb.auth.signInWithPassword({ email: $('loginEmail').value.trim(), password: $('loginPassword').value });
+      const { error } = await sb.auth.signInWithPassword({ email: $('adminUser').value.trim(), password: $('adminPass').value });
       loading(false);
-      if (error) Swal.fire({ icon: 'error', titleText: 'เข้าสู่ระบบไม่สำเร็จ', text: /invalid/i.test(error.message) ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : errText(error) });
+      if (error) { Swal.fire({ icon: 'error', titleText: 'เข้าสู่ระบบไม่สำเร็จ', text: /invalid/i.test(error.message) ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : errText(error) }); return; }
+      $('adminPass').value = '';
+      wantAdmin = true;
+      bootstrap.Modal.getInstance($('adminLoginModal')).hide();
     });
-
     let entered = false;
     sb.auth.onAuthStateChange((event, session) => {
       if (session && !entered) { entered = true; setTimeout(() => enterApp(session), 0); }
       else if (!session) { entered = false; leaveApp(); }
     });
     sb.auth.getSession().then(({ data }) => { if (!data.session) leaveApp(); });
+    // เปิดลิงก์ #admin ไว้: รอดูว่าล็อกอินค้างอยู่ไหมก่อนค่อยเข้าหน้า Admin
+    if (location.hash === '#admin') { wantAdmin = true; showPage('borrow'); } else showPage(location.hash.slice(1) || 'borrow');
   });
 })();

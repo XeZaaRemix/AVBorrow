@@ -8,33 +8,11 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-14b" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-14c" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
 
-<!-- ===== ล็อกอิน ===== -->
-<div id="loginView" class="login-wrap" style="display:none;">
-  <form class="panel login-card" id="loginForm" autocomplete="on">
-    <div class="panel-header text-center">
-      <img src="assets/logo.png" alt="" class="login-logo"><br>
-      ระบบยืม-คืนครุภัณฑ์ โสตทัศนูปกรณ์
-      <div class="small fw-normal text-muted">งานวิทยบริการและเทคโนโลยีการศึกษา วษท.เพชรบูรณ์</div>
-    </div>
-    <div class="panel-body">
-      <label class="form-label" for="loginEmail">อีเมล</label>
-      <input type="email" id="loginEmail" class="form-control mb-3" required autocomplete="username">
-      <label class="form-label" for="loginPassword">รหัสผ่าน</label>
-      <input type="password" id="loginPassword" class="form-control mb-3" required autocomplete="current-password">
-      <button class="btn-green w-100" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i> เข้าสู่ระบบ</button>
-      <div class="small text-muted mt-3">สำหรับผู้ดูแลระบบ (ทะเบียนครุภัณฑ์, ผู้ยืม, เจ้าหน้าที่, สติกเกอร์ QR) · ใช้บัญชีเดียวกับ Admin ระบบหนังสือเรียนได้ · เมนูยืม-คืนใช้ได้โดยไม่ต้องล็อกอิน</div>
-      <div class="text-center mt-2"><button type="button" class="btn btn-link btn-sm" id="btnLoginBack">← กลับเมนูหลัก (ไม่ต้องล็อกอิน)</button></div>
-    </div>
-  </form>
-</div>
-
-<!-- ===== ระบบ ===== -->
-<div id="appView" style="display:none;">
 <nav id="sidebar">
   <div class="sidebar-logo">
     <img src="assets/logo.png" alt="Logo" />
@@ -49,24 +27,14 @@
   <button class="nav-link-item" data-page="overview"><i class="bi bi-clipboard-data"></i> ค้างคืน / ภาพรวม <span class="badge bg-danger ms-auto" id="overdueBadge" style="display:none;"></span></button>
   <button class="nav-link-item" data-page="history"><i class="bi bi-clock-history"></i> ประวัติการยืม-คืน</button>
   <button class="nav-link-item" data-page="search"><i class="bi bi-search"></i> ค้นหาครุภัณฑ์</button>
-  <div class="admin-only">
-    <div class="nav-section-label">ผู้ดูแลระบบ</div>
-    <button class="nav-link-item" data-page="assets"><i class="bi bi-pc-display"></i> ทะเบียนครุภัณฑ์</button>
-    <button class="nav-link-item" data-page="borrowers"><i class="bi bi-people"></i> ผู้ยืม</button>
-    <button class="nav-link-item" data-page="staff"><i class="bi bi-person-badge"></i> เจ้าหน้าที่</button>
-    <button class="nav-link-item" data-page="labels"><i class="bi bi-qr-code"></i> พิมพ์สติกเกอร์ QR</button>
-  </div>
-  <div class="nav-section-label">ระบบอื่น</div>
-  <a class="nav-link-item" href="https://xezaaremix.github.io/Potextbooks/"><i class="bi bi-book"></i> ระบบหนังสือเรียน</a>
-  <a class="nav-link-item" href="https://xezaaremix.github.io/ASaETD/"><i class="bi bi-grid"></i> หน้ารวมระบบ</a>
-  <button class="nav-link-item guest-only" id="btnLogin"><i class="bi bi-box-arrow-in-right"></i> เข้าสู่ระบบผู้ดูแล</button>
-  <button class="nav-link-item auth-only" id="btnLogout"><i class="bi bi-box-arrow-right"></i> ออกจากระบบ</button>
+  <div class="nav-section-label">ผู้ดูแลระบบ</div>
+  <button class="nav-link-item" data-page="admin"><i class="bi bi-shield-lock"></i> จัดการระบบ (Admin)</button>
   <div style="flex:1"></div>
-  <div class="small text-muted px-4 py-3" id="whoami"></div>
 </nav>
 
 <header id="topbar">
   <div class="fw-bold" style="color:var(--green-700);font-size:18px;" id="topTitle"></div>
+  <button class="btn btn-outline-danger btn-sm" id="btnLogoutAdmin" style="display:none;"><i class="bi bi-box-arrow-right me-1"></i>ออกจากระบบ Admin</button>
 </header>
 
 <main id="main-content">
@@ -191,8 +159,21 @@
       </div></div>
   </section>
 
+  <!-- ผู้ดูแลระบบ -->
+  <section id="page-admin" class="page-section">
+    <div class="panel">
+      <div class="panel-header"><i class="bi bi-shield-lock-fill me-2"></i>ผู้ดูแลระบบ (Admin)</div>
+      <div class="panel-body pb-2">
+        <ul class="nav nav-pills" id="adminTabs">
+          <li class="nav-item"><button class="nav-link" data-tab="assets"><i class="bi bi-pc-display me-1"></i>ทะเบียนครุภัณฑ์</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="borrowers"><i class="bi bi-people me-1"></i>ผู้ยืม</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="staff"><i class="bi bi-person-badge me-1"></i>เจ้าหน้าที่</button></li>
+          <li class="nav-item"><button class="nav-link" data-tab="labels"><i class="bi bi-qr-code me-1"></i>พิมพ์สติกเกอร์ QR</button></li>
+        </ul>
+      </div>
+    </div>
   <!-- ทะเบียนครุภัณฑ์ -->
-  <section id="page-assets" class="page-section">
+  <div id="admin-sub-assets" class="admin-sub-page" style="display:none;">
     <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span><i class="bi bi-pc-display me-1"></i> ทะเบียนครุภัณฑ์</span>
         <div class="d-flex gap-2">
@@ -210,10 +191,10 @@
         </table></div>
         <div class="small text-muted">CSV หัวคอลัมน์: code,name,category,model,serial_no,accessories,location,acquired_year,price,note (บันทึกเป็น UTF-8)</div>
       </div></div>
-  </section>
+  </div>
 
   <!-- ผู้ยืม -->
-  <section id="page-borrowers" class="page-section">
+  <div id="admin-sub-borrowers" class="admin-sub-page" style="display:none;">
     <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span><i class="bi bi-people me-1"></i> ผู้ยืม</span>
         <div class="d-flex gap-2 flex-wrap">
@@ -233,10 +214,10 @@
         </table></div>
         <div class="small text-muted">CSV หัวคอลัมน์: code,full_name,type,department,phone (type = ครู / นักศึกษา / เจ้าหน้าที่)</div>
       </div></div>
-  </section>
+  </div>
 
   <!-- เจ้าหน้าที่ -->
-  <section id="page-staff" class="page-section">
+  <div id="admin-sub-staff" class="admin-sub-page" style="display:none;">
     <div class="panel"><div class="panel-header"><i class="bi bi-person-badge me-1"></i> เจ้าหน้าที่</div>
       <div class="panel-body">
         <div class="alert alert-success small">เพิ่มบัญชีใหม่ที่ Supabase Dashboard › Authentication › Add user แล้วกลับมาเปิดใช้งานที่หน้านี้ · Admin ของระบบหนังสือเรียนเป็นผู้ดูแลระบบนี้โดยอัตโนมัติ</div>
@@ -245,10 +226,10 @@
           <tbody id="staffBody"></tbody>
         </table></div>
       </div></div>
-  </section>
+  </div>
 
   <!-- สติกเกอร์ QR -->
-  <section id="page-labels" class="page-section">
+  <div id="admin-sub-labels" class="admin-sub-page" style="display:none;">
     <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-qr-code me-1"></i> พิมพ์สติกเกอร์ QR</span>
         <button class="btn-yellow" id="btnLabelPrint"><i class="bi bi-printer me-1"></i>พิมพ์ที่เลือก</button></div>
@@ -260,10 +241,35 @@
         </table></div>
         <div class="small text-muted">กระดาษ A4 แบบ 3 × 8 ดวง (24 ดวงต่อแผ่น)</div>
       </div></div>
+  </div>
   </section>
 </main>
 
 <footer id="footer">ระบบยืม-คืนครุภัณฑ์ งานวิทยบริการและเทคโนโลยีการศึกษา | Copyright &copy; 2026 Develop By นายอริย์ธัช วศินโรจนโภคิน (9C)</footer>
+
+<!-- ป๊อปอัปเข้าสู่ระบบ Admin -->
+<div class="modal fade" id="adminLoginModal" data-bs-backdrop="static" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title fs-6"><i class="bi bi-shield-lock me-2"></i>เข้าสู่ระบบ Admin</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="formAdminLogin">
+          <div class="mb-3">
+            <label class="form-label" for="adminUser">อีเมล</label>
+            <input type="email" id="adminUser" class="form-control" required placeholder="กรอกอีเมล Admin" autocomplete="username">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="adminPass">รหัสผ่าน</label>
+            <input type="password" id="adminPass" class="form-control" required placeholder="กรอกรหัสผ่าน" autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-success w-100"><i class="bi bi-box-arrow-in-right me-1"></i>เข้าสู่ระบบ</button>
+        </form>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ฟอร์มแก้ไข (ใช้ร่วมกันทั้งครุภัณฑ์และผู้ยืม) -->
@@ -290,9 +296,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-14b"></script>
-<script src="assets/js/core.js?v=2026-12-14b"></script>
-<script src="assets/js/loan.js?v=2026-12-14b"></script>
-<script src="assets/js/admin.js?v=2026-12-14b"></script>
+<script src="assets/js/config.js?v=2026-12-14c"></script>
+<script src="assets/js/core.js?v=2026-12-14c"></script>
+<script src="assets/js/loan.js?v=2026-12-14c"></script>
+<script src="assets/js/admin.js?v=2026-12-14c"></script>
 </body>
 </html>
