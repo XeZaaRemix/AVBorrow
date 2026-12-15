@@ -98,14 +98,14 @@
   window.App = App;
 
   const TITLES = {
-    borrow: 'ยืมครุภัณฑ์', return: 'คืนครุภัณฑ์', overview: 'ค้างคืน / ภาพรวม', history: 'ประวัติการยืม-คืน',
+    borrow: 'ยืมครุภัณฑ์', return: 'คืนครุภัณฑ์', overview: 'ภาพรวม (แดชบอร์ด)', history: 'ประวัติการยืม-คืน',
     search: 'ค้นหาครุภัณฑ์', admin: 'จัดการระบบ (Admin)',
   };
   const ADMIN_TABS = ['assets', 'borrowers', 'staff', 'labels'];
   let adminTab = 'assets';
 
   function showPage(name) {
-    if (!TITLES[name]) name = 'borrow';
+    if (!TITLES[name]) name = 'overview';
     if (name === 'admin' && !App.isAdmin) { openAdminLogin(); return; }
     document.querySelectorAll('.page-section').forEach((s) => s.classList.toggle('active', s.id === 'page-' + name));
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.classList.toggle('active', b.dataset.page === name));
@@ -152,7 +152,7 @@
       App.isAdmin = !!admin;
       setAuthUi();
       resetIdle();
-      if (wantAdmin || location.hash === '#admin') { wantAdmin = false; showPage(App.isAdmin ? 'admin' : (App.current || 'borrow')); }
+      if (wantAdmin || location.hash === '#admin') { wantAdmin = false; showPage(App.isAdmin ? 'admin' : (App.current || 'overview')); }
     } catch (e) { alertError(e); } finally { loading(false); }
   }
 
@@ -160,7 +160,7 @@
     App.user = null; App.isAdmin = false;
     setAuthUi();
     clearTimeout(idleTimer);
-    if (!App.current || App.current === 'admin') showPage(location.hash === '#admin' || !location.hash ? 'borrow' : location.hash.slice(1));
+    if (!App.current || App.current === 'admin') showPage(location.hash === '#admin' || !location.hash ? 'overview' : location.hash.slice(1));
   }
 
   async function refreshOverdueBadge() {
@@ -214,7 +214,7 @@
   // ---------- เริ่มทำงาน ----------
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.nav-link-item[data-page]').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
-    $('btnLogoutAdmin').addEventListener('click', async () => { await sb.auth.signOut(); toast('ออกจากระบบ Admin แล้ว'); showPage('borrow'); });
+    $('btnLogoutAdmin').addEventListener('click', async () => { await sb.auth.signOut(); toast('ออกจากระบบ Admin แล้ว'); showPage('overview'); });
     document.querySelectorAll('#adminTabs .nav-link').forEach((b) => b.addEventListener('click', () => showAdminTab(b.dataset.tab)));
     $('adminLoginModal').addEventListener('shown.bs.modal', () => $('adminUser').focus());
     Object.values(App.pages).forEach((p) => p.init && !p._inited && (p.init(), p._inited = true));
@@ -237,6 +237,6 @@
     });
     sb.auth.getSession().then(({ data }) => { if (!data.session) leaveApp(); });
     // เปิดลิงก์ #admin ไว้: รอดูว่าล็อกอินค้างอยู่ไหมก่อนค่อยเข้าหน้า Admin
-    if (location.hash === '#admin') { wantAdmin = true; showPage('borrow'); } else showPage(location.hash.slice(1) || 'borrow');
+    if (location.hash === '#admin') { wantAdmin = true; showPage('overview'); } else showPage(location.hash.slice(1) || 'overview');
   });
 })();

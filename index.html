@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-15c" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-15d" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
@@ -24,9 +24,9 @@
     </div>
   </div>
   <div class="nav-section-label">เมนูหลัก</div>
+  <button class="nav-link-item" data-page="overview"><i class="bi bi-speedometer2"></i> ภาพรวม (แดชบอร์ด) <span class="badge bg-danger ms-auto" id="overdueBadge" style="display:none;"></span></button>
   <button class="nav-link-item" data-page="borrow"><i class="bi bi-box-arrow-up-right"></i> ยืมครุภัณฑ์</button>
   <button class="nav-link-item" data-page="return"><i class="bi bi-box-arrow-in-down-left"></i> คืนครุภัณฑ์</button>
-  <button class="nav-link-item" data-page="overview"><i class="bi bi-clipboard-data"></i> ค้างคืน / ภาพรวม <span class="badge bg-danger ms-auto" id="overdueBadge" style="display:none;"></span></button>
   <button class="nav-link-item" data-page="history"><i class="bi bi-clock-history"></i> ประวัติการยืม-คืน</button>
   <button class="nav-link-item" data-page="search"><i class="bi bi-search"></i> ค้นหาครุภัณฑ์</button>
   <div class="nav-section-label">ผู้ดูแลระบบ</div>
@@ -95,12 +95,30 @@
       </div></div>
   </section>
 
-  <!-- ภาพรวม -->
+  <!-- ภาพรวม (แดชบอร์ด) -->
   <section id="page-overview" class="page-section">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div class="small text-muted" id="dashUpdated"></div>
+      <div class="d-flex gap-2">
+        <button class="btn-green btn-sm px-3 py-1" data-goto="borrow"><i class="bi bi-box-arrow-up-right me-1"></i>ยืมครุภัณฑ์</button>
+        <button class="btn-yellow btn-sm px-3 py-1" data-goto="return"><i class="bi bi-box-arrow-in-down-left me-1"></i>คืนครุภัณฑ์</button>
+        <button class="btn btn-sm btn-outline-success" id="btnOverviewRefresh"><i class="bi bi-arrow-clockwise"></i> รีเฟรช</button>
+      </div>
+    </div>
     <div class="row g-3 mb-3" id="statCards"></div>
-    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-hourglass-split me-1"></i> รายการค้างคืน</span>
-        <button class="btn btn-sm btn-outline-success" id="btnOverviewRefresh"><i class="bi bi-arrow-clockwise"></i> รีเฟรช</button></div>
+    <div class="row g-3 mb-3">
+      <div class="col-lg-8"><div class="panel h-100 mb-0"><div class="panel-header"><i class="bi bi-bar-chart me-1"></i> จำนวนอุปกรณ์ที่ยืม 14 วันล่าสุด</div>
+        <div class="panel-body"><div id="chartDaily" class="dash-cols"></div></div></div></div>
+      <div class="col-lg-4"><div class="panel h-100 mb-0"><div class="panel-header"><i class="bi bi-pie-chart me-1"></i> สถานะครุภัณฑ์</div>
+        <div class="panel-body"><div id="chartStatus"></div></div></div></div>
+    </div>
+    <div class="row g-3 mb-3">
+      <div class="col-lg-6"><div class="panel h-100 mb-0"><div class="panel-header"><i class="bi bi-trophy me-1"></i> อุปกรณ์ที่ถูกยืมบ่อย (30 วัน)</div>
+        <div class="panel-body"><div id="chartTopAssets"></div></div></div></div>
+      <div class="col-lg-6"><div class="panel h-100 mb-0"><div class="panel-header"><i class="bi bi-people me-1"></i> ผู้ยืมบ่อย (30 วัน)</div>
+        <div class="panel-body"><div id="chartTopBorrowers"></div></div></div></div>
+    </div>
+    <div class="panel"><div class="panel-header"><i class="bi bi-hourglass-split me-1"></i> รายการค้างคืน</div>
       <div class="panel-body"><div class="table-responsive"><table class="table table-bordered align-middle small">
         <thead class="table-success text-center"><tr><th>กำหนดคืน</th><th>ครุภัณฑ์</th><th>ผู้ยืม</th><th>โทร</th><th>งาน / สถานที่</th><th>เลขที่ใบยืม</th></tr></thead>
         <tbody id="outstandingBody"></tbody>
@@ -288,9 +306,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-15c"></script>
-<script src="assets/js/core.js?v=2026-12-15c"></script>
-<script src="assets/js/loan.js?v=2026-12-15c"></script>
-<script src="assets/js/admin.js?v=2026-12-15c"></script>
+<script src="assets/js/config.js?v=2026-12-15d"></script>
+<script src="assets/js/core.js?v=2026-12-15d"></script>
+<script src="assets/js/loan.js?v=2026-12-15d"></script>
+<script src="assets/js/admin.js?v=2026-12-15d"></script>
 </body>
 </html>

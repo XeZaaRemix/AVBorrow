@@ -274,29 +274,104 @@
   };
 
   // ================= ค้างคืน / ภาพรวม =================
+  // แดชบอร์ด: ตัวเลขสรุป, ยืมรายวัน 14 วัน, สถานะครุภัณฑ์, อุปกรณ์/ผู้ยืมบ่อย 30 วัน, รายการค้างคืน
+  const STATUS_COLOR = { available: '#16a34a', borrowed: '#ca8a04', repair: '#dc2626', check: '#6b7280', disposed: '#374151' };
+  const bkkDate = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(d));
+
+  function hbars(list, color) {
+    if (!list.length) return '<div class="text-muted small text-center py-3">ยังไม่มีข้อมูล</div>';
+    const max = Math.max(...list.map((x) => x.n)) || 1;
+    return list.map((x) => `<div class="dash-hbar" data-tip="${esc(x.label)}: ${x.n}">
+      <div class="dash-hbar-label">${x.icon || ''}${esc(x.label)}</div>
+      <div class="dash-hbar-track"><div class="dash-hbar-fill" style="width:${Math.max(2, (x.n / max) * 100)}%;background:${x.color || color}"></div></div>
+      <div class="dash-hbar-num">${x.n}</div></div>`).join('');
+  }
+
   async function loadOverview() {
     A.loading(true);
     try {
-      const counts = await Promise.all(Object.keys(A.STATUS).map((s) => q(sb.from('assets').select('id', { count: 'exact', head: true }).eq('status', s)).then((r) => [s, r.count])));
-      const rows = await q(sb.from('v_outstanding').select('*').order('due_date').order('loan_no').limit(2000));
-      const overdue = rows.filter((r) => r.overdue_days > 0).length;
-      const total = counts.reduce((s, [, c]) => s + c, 0);
-      const card = (label, num, color, icon) => `<div class="col-6 col-lg"><div class="stat-card" style="border-left-color:${color}"><div class="lbl"><i class="bi ${icon}"></i> ${label}</div><div class="num" style="color:${color}">${num}</div></div></div>`;
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const [counts, rows, hist] = await Promise.all([
+        Promise.all(Object.keys(A.STATUS).map((s) => q(sb.from('assets').select('id', { count: 'exact', head: true }).eq('status', s)).then((r) => [s, r.count || 0]))),
+        q(sb.from('v_outstanding').select('*').order('due_date').order('loan_no').limit(2000)),
+        q(sb.from('v_loan_history').select('borrowed_at, returned_at, asset_code, asset_name, borrower_code, borrower_name').gte('borrowed_at', since).limit(10000)),
+      ]);
       const c = Object.fromEntries(counts);
-      $('statCards').innerHTML = card('ครุภัณฑ์ทั้งหมด', total, '#15803d', 'bi-pc-display') + card('ว่าง', c.available, '#22c55e', 'bi-check-circle')
-        + card('ถูกยืม', c.borrowed, '#eab308', 'bi-box-arrow-up-right') + card('เกินกำหนด', overdue, '#dc2626', 'bi-alarm')
-        + card('ส่งซ่อม / รอตรวจ', c.repair + c.check, '#6b7280', 'bi-tools');
+      const total = counts.reduce((s, [k, n]) => s + (k === 'disposed' ? 0 : n), 0);
+      const overdue = rows.filter((r) => r.overdue_days > 0).length;
+      const today = bkkDate(Date.now());
+      const lentToday = hist.filter((r) => bkkDate(r.borrowed_at) === today).length;
+      const backToday = hist.filter((r) => r.returned_at && bkkDate(r.returned_at) === today).length;
+
+      const card = (label, num, color, icon, sub) => `<div class="col-6 col-md-4 col-xl-2"><div class="stat-card h-100" style="border-left-color:${color}"><div class="lbl"><i class="bi ${icon}"></i> ${label}</div><div class="num">${num}</div>${sub ? `<div class="small text-muted">${sub}</div>` : ''}</div></div>`;
+      $('statCards').innerHTML = card('ครุภัณฑ์ทั้งหมด', total, '#15803d', 'bi-pc-display')
+        + card('ว่างพร้อมให้ยืม', c.available, STATUS_COLOR.available, 'bi-check-circle', total ? Math.round((c.available / total) * 100) + '% ของทั้งหมด' : '')
+        + card('กำลังถูกยืม', c.borrowed, STATUS_COLOR.borrowed, 'bi-box-arrow-up-right')
+        + card('เกินกำหนดคืน', overdue, '#dc2626', 'bi-alarm', overdue ? 'ต้องติดตาม' : 'ไม่มี')
+        + card('ส่งซ่อม / รอตรวจ', c.repair + c.check, STATUS_COLOR.check, 'bi-tools')
+        + card('วันนี้', `${lentToday} / ${backToday}`, '#0f766e', 'bi-calendar-day', 'ยืม / คืน (ชิ้น)');
+
+      // ยืมรายวัน 14 วัน
+      const days = [...Array(14)].map((_, i) => bkkDate(Date.now() - (13 - i) * 864e5));
+      const perDay = Object.fromEntries(days.map((d) => [d, 0]));
+      hist.forEach((r) => { const d = bkkDate(r.borrowed_at); if (d in perDay) perDay[d] += 1; });
+      const maxDay = Math.max(1, ...Object.values(perDay));
+      const sum14 = Object.values(perDay).reduce((a, b) => a + b, 0);
+      const dt = (d) => new Date(d + 'T12:00:00+07:00');
+      $('chartDaily').innerHTML = `<div class="dash-cols-plot">${days.map((d) => {
+        const n = perDay[d];
+        return `<div class="dash-col" data-tip="${esc(dt(d).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }))}: ${n} ชิ้น">
+          <div class="dash-col-num">${n === maxDay && n > 0 ? n : ''}</div>
+          <div class="dash-col-bar${d === today ? ' today' : ''}" style="height:${n ? Math.max(3, (n / maxDay) * 100) : 0}%"></div></div>`;
+      }).join('')}</div>
+        <div class="dash-cols-axis">${days.map((d, i) => `<div>${dt(d).getDate()}${i === 0 || dt(d).getDate() === 1 ? '<br>' + esc(dt(d).toLocaleDateString('th-TH', { month: 'short' })) : ''}</div>`).join('')}</div>
+        <div class="small text-muted mt-2">รวม 14 วัน ${sum14} ชิ้น · แท่งสีเข้ม = วันนี้ · ชี้ที่แท่งเพื่อดูจำนวน</div>`;
+
+      // สถานะครุภัณฑ์
+      $('chartStatus').innerHTML = hbars(Object.keys(A.STATUS).filter((s) => s !== 'disposed' || c[s])
+        .map((s) => ({ label: A.STATUS[s][0], n: c[s], color: STATUS_COLOR[s] })), '#16a34a');
+
+      // อันดับ 30 วัน
+      const top = (key, name) => {
+        const m = new Map();
+        hist.forEach((r) => { const k = r[key]; const v = m.get(k) || { label: r[name], n: 0 }; v.n += 1; m.set(k, v); });
+        return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 5);
+      };
+      $('chartTopAssets').innerHTML = hbars(top('asset_code', 'asset_name'), '#16a34a');
+      $('chartTopBorrowers').innerHTML = hbars(top('borrower_code', 'borrower_name'), '#16a34a');
+
       $('outstandingBody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.overdue_days > 0 ? 'overdue' : ''}">
         <td class="text-nowrap">${esc(A.fmtDate(r.due_date + 'T12:00:00'))}${r.overdue_days > 0 ? `<div class="text-danger small fw-bold">เกิน ${r.overdue_days} วัน</div>` : ''}</td>
         <td><b>${esc(r.asset_code)}</b> ${esc(r.asset_name)}</td>
-        <td>${esc(r.borrower_name)} <span class="text-muted small">(${esc(r.borrower_code)})</span></td>
+        <td>${esc(r.borrower_name)}</td>
         <td>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</td>
         <td>${esc(r.purpose)}${r.place ? `<div class="small text-muted">${esc(r.place)}</div>` : ''}</td>
         <td class="small">${esc(r.loan_no)}<div class="text-muted">${esc(A.fmtDate(r.borrowed_at))}</div></td></tr>`).join('')
         : '<tr><td colspan="6" class="text-center text-muted">ไม่มีรายการค้างคืน</td></tr>';
+      $('dashUpdated').innerHTML = `<i class="bi bi-clock"></i> ข้อมูล ณ ${esc(A.fmtDateTime(new Date()))}`;
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
-  A.pages.overview = { init() { $('btnOverviewRefresh').addEventListener('click', loadOverview); }, show: loadOverview };
+
+  function initDashTip() {
+    const tip = document.createElement('div'); tip.className = 'dash-tip'; document.body.appendChild(tip);
+    const page = $('page-overview');
+    page.addEventListener('mousemove', (e) => {
+      const t = e.target.closest('[data-tip]');
+      if (!t) { tip.style.display = 'none'; return; }
+      tip.textContent = t.dataset.tip; tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+    });
+    page.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  }
+
+  A.pages.overview = {
+    init() {
+      $('btnOverviewRefresh').addEventListener('click', loadOverview);
+      $('page-overview').querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => A.showPage(b.dataset.goto)));
+      initDashTip();
+    },
+    show: loadOverview,
+  };
 
   // ================= ประวัติ =================
   const PAGE = 50; let hPage = 0; let hTotal = 0;
