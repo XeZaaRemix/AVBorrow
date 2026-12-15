@@ -59,8 +59,21 @@
     $('assetBody').innerHTML = rows.length ? rows.map((a) => `<tr>
       <td class="fw-bold">${esc(a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.category || '')}</td><td>${esc(a.model || '')}</td>
       <td class="small">${esc(a.serial_no || '')}</td><td>${esc(a.location || '')}</td><td class="text-center">${A.statusBadge(a.status)}</td>
-      <td class="text-center"><button class="btn btn-sm btn-outline-success" data-edit="${a.id}"><i class="bi bi-pencil"></i></button></td></tr>`).join('')
+      <td class="text-center text-nowrap"><button class="btn btn-sm btn-outline-success" data-edit="${a.id}" title="แก้ไข"><i class="bi bi-pencil"></i></button>
+      <button class="btn btn-sm btn-outline-danger" data-del="${a.id}" title="ลบ" ${a.status === 'borrowed' ? 'disabled' : ''}><i class="bi bi-trash"></i></button></td></tr>`).join('')
       : '<tr><td colspan="8" class="text-center text-muted">ไม่มีข้อมูล</td></tr>';
+  }
+  async function deleteAsset(a) {
+    if (!a) return;
+    const ok = await Swal.fire({ icon: 'warning', title: 'ลบครุภัณฑ์?', html: `<b>${esc(a.code)}</b><br>${esc(a.name)}<div class="small text-muted mt-2">ลบแล้วกู้คืนไม่ได้ · ลบได้เฉพาะรายการที่ไม่เคยถูกยืม</div>`,
+      showCancelButton: true, confirmButtonText: 'ลบ', confirmButtonColor: '#dc3545', cancelButtonText: 'ยกเลิก' });
+    if (!ok.isConfirmed) return;
+    A.loading(true);
+    try {
+      const r = await q(sb.rpc('delete_asset', { p_id: a.id }));
+      if (r && r.error) Swal.fire({ icon: 'info', text: r.error });
+      else { A.toast('ลบ ' + a.code + ' แล้ว'); await loadAssets(); }
+    } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
   function editAsset(a) {
     const isNew = !a;
@@ -118,7 +131,10 @@
       $('assetFilter').addEventListener('input', renderAssets);
       $('assetStatusFilter').addEventListener('change', renderAssets);
       $('btnAssetAdd').addEventListener('click', () => editAsset(null));
-      $('assetBody').addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) editAsset(assets.find((a) => a.id === +b.dataset.edit)); });
+      $('assetBody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-edit]'); if (b) editAsset(assets.find((a) => a.id === +b.dataset.edit));
+        const d = e.target.closest('[data-del]'); if (d) deleteAsset(assets.find((a) => a.id === +d.dataset.del));
+      });
       $('assetCsv').addEventListener('change', (e) => importAssets(e.target));
       $('btnAssetSample').addEventListener('click', () => A.downloadCsv('ตัวอย่างนำเข้าครุภัณฑ์.csv', [
         ASSET_COLS,
