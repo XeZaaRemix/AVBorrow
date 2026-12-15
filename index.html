@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-15d" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-15e" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
@@ -70,6 +70,7 @@
 
         <div class="row g-3 mt-2">
           <div class="col-md-6"><label class="form-label" for="borrowHandedBy">รับอุปกรณ์กับใคร <span class="text-danger">*</span></label><select id="borrowHandedBy" class="form-select"><option value="">- เลือกผู้ส่งมอบ -</option></select></div>
+          <div class="col-md-3"><label class="form-label" for="borrowPin">PIN ผู้ส่งมอบ <span class="text-danger">*</span></label><input id="borrowPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="ตัวเลข 6 หลัก"></div>
         </div>
         <div class="d-flex gap-2 justify-content-end mt-4 flex-wrap">
           <button class="btn btn-outline-secondary" id="btnBorrowClear"><i class="bi bi-eraser me-1"></i>ล้างข้อมูล</button>
@@ -234,6 +235,15 @@
           <tbody id="staffBody"></tbody>
         </table></div>
       </div></div>
+    <div class="panel"><div class="panel-header d-flex justify-content-between align-items-center"><span><i class="bi bi-key me-1"></i> เจ้าหน้าที่ส่งมอบ / รับคืน (PIN)</span>
+        <button class="btn btn-sm btn-outline-success" id="btnAddHandler"><i class="bi bi-plus-lg"></i> เพิ่ม</button></div>
+      <div class="panel-body">
+        <div class="alert alert-warning small mb-2">รายชื่อนี้ใช้ในช่อง "รับอุปกรณ์กับใคร" และ "คืนกับใคร" · ทุกครั้งที่บันทึกยืม/คืนต้องใส่ PIN ของคนนั้น · ใส่ผิด 5 ครั้งใน 15 นาที ชื่อนั้นจะถูกระงับ 15 นาที</div>
+        <div class="table-responsive"><table class="table table-bordered align-middle small">
+          <thead class="table-success text-center"><tr><th>ชื่อ-สกุล</th><th style="width:110px;">PIN</th><th style="width:110px;">เปิดใช้งาน</th><th style="width:190px;"></th></tr></thead>
+          <tbody id="handlerBody"></tbody>
+        </table></div>
+      </div></div>
   </div>
 
   <!-- สติกเกอร์ QR -->
@@ -306,9 +316,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-15d"></script>
-<script src="assets/js/core.js?v=2026-12-15d"></script>
-<script src="assets/js/loan.js?v=2026-12-15d"></script>
-<script src="assets/js/admin.js?v=2026-12-15d"></script>
+<script src="assets/js/config.js?v=2026-12-15e"></script>
+<script src="assets/js/core.js?v=2026-12-15e"></script>
+<script src="assets/js/loan.js?v=2026-12-15e"></script>
+<script src="assets/js/admin.js?v=2026-12-15e"></script>
 </body>
 </html>

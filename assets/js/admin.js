@@ -221,7 +221,69 @@
     const v = { full_name: tr.querySelector('.st-name').value.trim(), role: tr.querySelector('.st-role').value, active: tr.querySelector('.st-active').checked };
     try { await q(sb.from('profiles').update(v).eq('id', tr.dataset.id)); A.toast('บันทึกแล้ว'); } catch (err) { A.alertError(err); loadStaff(); }
   }
-  A.pages.staff = { init() { $('staffBody').addEventListener('change', saveStaff); }, show: loadStaff };
+  // ================= เจ้าหน้าที่ส่งมอบ/รับคืน (PIN) =================
+  async function loadHandlersAdmin() {
+    try {
+      const rows = await q(sb.from('v_handlers').select('*').order('sort').order('full_name'));
+      $('handlerBody').innerHTML = rows.map((h) => `<tr data-id="${h.id}">
+        <td><input class="form-control form-control-sm hd-name" value="${esc(h.full_name)}" maxlength="120"></td>
+        <td class="text-center">${h.has_pin ? '<span class="badge bg-success">ตั้งแล้ว</span>' : '<span class="badge bg-danger">ยังไม่ตั้ง</span>'}</td>
+        <td class="text-center"><div class="form-check form-switch d-inline-block"><input class="form-check-input hd-active" type="checkbox" ${h.active ? 'checked' : ''}></div></td>
+        <td class="text-center text-nowrap"><button class="btn btn-sm btn-outline-success hd-pin"><i class="bi bi-key"></i> ${h.has_pin ? 'เปลี่ยน PIN' : 'ตั้ง PIN'}</button>
+          <button class="btn btn-sm btn-outline-danger hd-del" title="ลบ"><i class="bi bi-trash"></i></button></td></tr>`).join('')
+        || '<tr><td colspan="4" class="text-center text-muted">ยังไม่มีรายชื่อ</td></tr>';
+    } catch (e) { A.alertError(e); }
+  }
+  async function askPin(name) {
+    const r = await Swal.fire({
+      titleText: `ตั้ง PIN ของ ${name}`, html: '<div class="small text-muted mb-2">ตัวเลข 6 หลัก · แจ้ง PIN ให้เจ้าหน้าที่คนนั้นเท่านั้น</div>'
+        + '<input id="pin1" type="password" inputmode="numeric" maxlength="6" class="form-control mb-2" placeholder="PIN ใหม่" autocomplete="new-password">'
+        + '<input id="pin2" type="password" inputmode="numeric" maxlength="6" class="form-control" placeholder="ยืนยัน PIN" autocomplete="new-password">',
+      showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', focusConfirm: false,
+      preConfirm: () => {
+        const a = $('pin1').value.trim(), b = $('pin2').value.trim();
+        if (!/^[0-9]{6}$/.test(a)) { Swal.showValidationMessage('PIN ต้องเป็นตัวเลข 6 หลัก'); return false; }
+        if (/^(\d)\1{5}$/.test(a) || '0123456789'.includes(a) || '9876543210'.includes(a)) { Swal.showValidationMessage('PIN เดาง่ายเกินไป (เลขซ้ำหรือเรียงกัน)'); return false; }
+        if (a !== b) { Swal.showValidationMessage('PIN สองช่องไม่ตรงกัน'); return false; }
+        return a;
+      },
+    });
+    return r.isConfirmed ? r.value : null;
+  }
+  async function onHandlerClick(e) {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const id = +tr.dataset.id; const name = tr.querySelector('.hd-name').value;
+    if (e.target.closest('.hd-pin')) {
+      const pin = await askPin(name); if (!pin) return;
+      try { await q(sb.rpc('av_set_handler_pin', { p_id: id, p_pin: pin })); A.toast('บันทึก PIN แล้ว'); loadHandlersAdmin(); A.reloadHandlers && A.reloadHandlers(); } catch (err) { A.alertError(err); }
+    } else if (e.target.closest('.hd-del')) {
+      const ok = await Swal.fire({ icon: 'warning', text: `ลบ ${name} ออกจากรายชื่อ? (ประวัติเดิมยังอยู่)`, showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626' });
+      if (!ok.isConfirmed) return;
+      try { await q(sb.from('av_handlers').delete().eq('id', id)); loadHandlersAdmin(); A.reloadHandlers && A.reloadHandlers(); } catch (err) { A.alertError(err); }
+    }
+  }
+  async function onHandlerChange(e) {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const v = { full_name: tr.querySelector('.hd-name').value.trim(), active: tr.querySelector('.hd-active').checked };
+    if (!v.full_name) { A.toast('ชื่อห้ามว่าง', 'error'); return loadHandlersAdmin(); }
+    try { await q(sb.from('av_handlers').update(v).eq('id', +tr.dataset.id)); A.toast('บันทึกแล้ว'); A.reloadHandlers && A.reloadHandlers(); } catch (err) { A.alertError(err); loadHandlersAdmin(); }
+  }
+  async function addHandler() {
+    const r = await Swal.fire({ titleText: 'เพิ่มเจ้าหน้าที่ส่งมอบ/รับคืน', input: 'text', inputLabel: 'ชื่อ-สกุล (มีคำนำหน้า)', inputAttributes: { maxlength: 120 },
+      showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', inputValidator: (v) => (!v.trim() ? 'กรุณาระบุชื่อ' : undefined) });
+    if (!r.isConfirmed) return;
+    try { await q(sb.from('av_handlers').insert({ full_name: r.value.trim(), sort: 99 })); A.toast('เพิ่มแล้ว · อย่าลืมตั้ง PIN'); loadHandlersAdmin(); A.reloadHandlers && A.reloadHandlers(); } catch (err) { A.alertError(err); }
+  }
+
+  A.pages.staff = {
+    init() {
+      $('staffBody').addEventListener('change', saveStaff);
+      $('handlerBody').addEventListener('click', onHandlerClick);
+      $('handlerBody').addEventListener('change', onHandlerChange);
+      $('btnAddHandler').addEventListener('click', addHandler);
+    },
+    show() { loadStaff(); loadHandlersAdmin(); },
+  };
 
   // ================= สติกเกอร์ QR =================
   const picked = new Set();

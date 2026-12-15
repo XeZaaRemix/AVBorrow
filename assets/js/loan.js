@@ -10,11 +10,13 @@
   const TYPE_ORDER = ['teacher', 'staff', 'student'];
   const TYPE_GROUP = { teacher: 'ครู', staff: 'บุคลากร / เจ้าหน้าที่', student: 'นักศึกษา' };
   let borrowerOptionsLoaded = false;
+  let borrowerInfo = {};
 
   /** ดรอปดาวผู้ยืม (รายชื่อบุคลากรจากระบบหนังสือเรียน + ผู้ยืมที่ผู้ดูแลเพิ่ม) ใช้ทั้งหน้ายืมและหน้าคืน */
   async function loadBorrowerOptions() {
     try {
       const rows = await q(sb.from('borrowers').select('code, full_name, type, department').eq('active', true).order('full_name').limit(5000));
+      borrowerInfo = Object.fromEntries(rows.map((r) => [r.code, r]));
       const html = '<option value="">- เลือกผู้ยืม -</option>' + TYPE_ORDER.map((t) => {
         const list = rows.filter((r) => r.type === t);
         return list.length ? `<optgroup label="${esc(TYPE_GROUP[t])}">${list.map((r) => `<option value="${esc(r.code)}">${esc(r.full_name)}${r.department ? ' (' + esc(r.department) + ')' : ''}</option>`).join('')}</optgroup>` : '';
@@ -127,6 +129,7 @@
     if (!$('borrowPurpose').value.trim()) p.push('เพื่อใช้งาน / วัตถุประสงค์');
     if (!borrow.rows.some(Boolean)) p.push('รายการอุปกรณ์ (อย่างน้อย 1 ชิ้น)');
     if (!$('borrowHandedBy').value.trim()) p.push('รับอุปกรณ์กับใคร');
+    if (!/^[0-9]{6}$/.test($('borrowPin').value.trim())) p.push('PIN ของผู้ส่งมอบ (ตัวเลข 6 หลัก)');
     return p;
   }
 
@@ -134,7 +137,7 @@
     const p = borrowProblems();
     if (p.length) { Swal.fire({ icon: 'warning', titleText: 'กรอกข้อมูลไม่ครบ', html: '<ul class="text-start mb-0">' + p.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' }); return; }
     const codes = borrow.rows.filter(Boolean);
-    const name = $('borrowerSelect').selectedOptions[0].textContent;
+    const name = (borrowerInfo[borrow.borrower] || {}).full_name || $('borrowerSelect').selectedOptions[0].textContent;
     const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันบันทึกการยืม',
       html: `ผู้ยืม <b>${esc(name)}</b><br>อุปกรณ์ <b>${codes.length}</b> ชิ้น · คืนภายใน <b>${esc(A.fmtDate($('borrowDue').value + 'T12:00:00'))}</b>`,
       showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
@@ -145,20 +148,30 @@
         p_borrower_code: borrow.borrower, p_asset_codes: codes,
         p_purpose: $('borrowPurpose').value.trim(), p_place: $('borrowPlace').value.trim(), p_due_date: $('borrowDue').value,
         p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(),
-        p_borrowed_at: $('borrowAt').value + ':00+07:00', p_handed_by: $('borrowHandedBy').value.trim(),
+        p_borrowed_at: $('borrowAt').value + ':00+07:00', p_handed_by: $('borrowHandedBy').value.trim(), p_pin: $('borrowPin').value.trim(),
       }));
+      $('borrowPin').value = '';
+      if (r.error) { A.loading(false); Swal.fire({ icon: 'error', titleText: 'บันทึกไม่สำเร็จ', text: r.error }); return; }
+      const slip = {
+        loan_no: r.loan_no, borrower_code: borrow.borrower, borrower_name: name, phone: $('borrowPhone').value.trim(), email: $('borrowEmail').value.trim(),
+        borrowed_at: $('borrowAt').value + ':00+07:00', due_date: r.due_date, purpose: $('borrowPurpose').value.trim(), place: $('borrowPlace').value.trim(),
+        handed_by: $('borrowHandedBy').value, items: codes.map((c) => { const a = assetOf(c) || { code: c, name: '' }; return { asset_code: a.code, asset_name: a.name, accessories: a.accessories }; }),
+      };
       const handedBy = $('borrowHandedBy').value;
       clearBorrow();
       $('borrowHandedBy').value = handedBy; // ผู้ส่งมอบมักเป็นคนเดิมทั้งวัน
       A.refreshOverdueBadge();
-      Swal.fire({ icon: 'success', titleText: 'บันทึกการยืมแล้ว', html: `เลขที่ใบยืม <b>${esc(r.loan_no)}</b><br>${r.count} ชิ้น · กำหนดคืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}` });
+      A.loading(false);
+      const done = await Swal.fire({ icon: 'success', titleText: 'บันทึกการยืมแล้ว', html: `เลขที่ใบยืม <b>${esc(r.loan_no)}</b><br>${r.count} ชิ้น · กำหนดคืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}`,
+        showDenyButton: true, denyButtonText: '<i class="bi bi-printer me-1"></i>พิมพ์ใบยืม', denyButtonColor: '#ca8a04', confirmButtonText: 'ปิด' });
+      if (done.isDenied) printLoanSlip(slip);
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
   function clearBorrow() {
     jQuery('#borrowerSelect').val('').trigger('change.select2');
     borrow.borrower = null; $('borrowerCard').innerHTML = '';
-    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput', 'borrowHandedBy'].forEach((id) => { $(id).value = ''; });
+    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput', 'borrowHandedBy', 'borrowPin'].forEach((id) => { $(id).value = ''; });
     $('borrowAt').value = nowLocalInput();
     $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
     borrow.rows = [''];
@@ -168,7 +181,7 @@
   A.pages.borrow = {
     init() {
       initBorrowerSelect('borrowerSelect', pickBorrower);
-      $('borrowHandedBy').insertAdjacentHTML('beforeend', (C.HANDOVER_STAFF || []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join(''));
+      loadHandlers();
       $('borrowAt').value = nowLocalInput();
       $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
       $('borrowDue').min = A.isoToday();
@@ -192,6 +205,81 @@
     reloadBorrowers: () => loadBorrowerOptions(),
   };
 
+  // ================= เจ้าหน้าที่ส่งมอบ/รับคืน =================
+  let handlers = [];
+  async function loadHandlers() {
+    try {
+      handlers = await q(sb.from('v_handlers').select('full_name, has_pin').eq('active', true).order('sort').order('full_name'));
+      const keep = $('borrowHandedBy').value;
+      $('borrowHandedBy').innerHTML = '<option value="">- เลือกผู้ส่งมอบ -</option>' + handlerOptions(keep);
+    } catch (e) { A.alertError(e); }
+  }
+  const handlerOptions = (sel) => handlers.map((h) => `<option value="${esc(h.full_name)}" ${h.full_name === sel ? 'selected' : ''}>${esc(h.full_name)}${h.has_pin ? '' : ' (ยังไม่ตั้ง PIN)'}</option>`).join('');
+  A.reloadHandlers = loadHandlers;
+
+  // ================= บันทึกข้อความขออนุญาตยืม (ตามแบบฟอร์มของวิทยาลัย, A4) =================
+  const thDate = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const dots = (s, w) => `<span class="m-fill" style="min-width:${w}">${s ? esc(s) : '&nbsp;'}</span>`;
+  function printLoanSlip(l) {
+    const info = borrowerInfo[l.borrower_code] || {};
+    const position = l.position || A.BORROWER_TYPE[info.type] || '';
+    const due = l.due_date + 'T12:00:00+07:00';
+    const rows = l.items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.asset_name)}${x.accessories ? `<div class="m-acc">อุปกรณ์เสริม: ${esc(x.accessories)}</div>` : ''}</td><td class="c">${esc(x.asset_code)}</td><td class="c">1</td><td class="c"></td></tr>`).join('')
+      + '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 4 - l.items.length));
+    const box = (title, name) => `<div class="m-box"><b>${title}</b><div class="m-line"></div><div class="m-sig">..........................................<br>(${name ? esc(name) : '<span class="m-gap"></span>'})<br>วันที่................................................</div></div>`;
+    $('printArea').innerHTML = `<div class="memo">
+      <div class="m-ref">เลขที่ใบยืม ${esc(l.loan_no)}</div>
+      <div class="m-head"><img src="assets/img/garuda.jpg" alt="ตราครุฑ" class="m-garuda"><div class="m-title">บันทึกข้อความ</div></div>
+      <div class="m-row"><b>ส่วนราชการ</b> ${dots(C.COLLEGE_NAME, '0')}</div>
+      <div class="m-row m-two"><span><b>ที่</b> ${dots('', '0')}</span><span><b>วันที่</b> ${dots(thDate(l.borrowed_at), '0')}</span></div>
+      <div class="m-row"><b>เรื่อง</b> ${dots('ขออนุญาตยืมพัสดุ/อุปกรณ์/ครุภัณฑ์ ในงานวิทยบริการและเทคโนโลยีการศึกษา ฝ่ายวิชาการ', '0')}</div>
+      <div class="m-row m-mt"><b>เรียน</b> ผู้อำนวยการ${esc(C.COLLEGE_NAME)}</div>
+      <p class="m-p m-indent">ข้าพเจ้า ${dots(l.borrower_name, '70mm')} ตำแหน่ง ${dots(position, '55mm')}</p>
+      <p class="m-p">หมายเลขโทรศัพท์ ${dots(l.phone, '32mm')} มีความประสงค์จะขอยืมพัสดุครุภัณฑ์เพื่อ ${dots([l.purpose, l.place ? 'ณ ' + l.place : ''].filter(Boolean).join(' '), '55mm')}</p>
+      <p class="m-p">ในวันที่ ${dots(thDate(l.borrowed_at), '60mm')} ถึงวันที่ ${dots(thDate(due), '60mm')}</p>
+      <p class="m-p">กำหนดส่งคืนครุภัณฑ์ วันที่ ${dots(thDate(due), '60mm')}</p>
+      <p class="m-p m-indent m-just">ทั้งนี้ หากครุภัณฑ์ที่นำส่งคืนเกิดการชำรุด เสียหาย ใช้การไม่ได้ หรือสูญหาย ข้าพเจ้ายินดีรับผิดชอบชดใช้หรือจัดการแก้ไข ซ่อมแซมให้คงสภาพเดิม โดยจะรับผิดชอบค่าใช้จ่ายที่เกิดขึ้น หรือชดใช้เป็นครุภัณฑ์ประเภท ชนิด ขนาด ลักษณะ และคุณภาพเดียวกัน หรือชดใช้เงินตามราคาของครุภัณฑ์รายการดังกล่าว</p>
+      <table class="m-items"><thead><tr><th style="width:16mm">ลำดับที่</th><th>รายการครุภัณฑ์</th><th style="width:48mm">เลขครุภัณฑ์</th><th style="width:16mm">จำนวน</th><th style="width:16mm">หน่วย</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="m-p m-indent m-mt">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</p>
+      <div class="m-sign">ลงชื่อ.....................................ผู้ขอยืม<br>(${esc(l.borrower_name)})</div>
+      <div class="m-grid">
+        ${box('๑. ความเห็น หัวหน้างานวิทยบริการและเทคโนโลยีการศึกษา', C.HEAD_AV_NAME)}
+        ${box('๒. ความเห็น รองผู้อำนวยการฝ่ายวิชาการ', C.VICE_ACADEMIC_NAME)}
+        <div class="m-box m-span"><b>๓. ความเห็น ผู้อำนวยการ${esc(C.COLLEGE_NAME)}</b><div>☐ อนุญาต &nbsp;&nbsp;&nbsp;&nbsp; ☐ ไม่อนุญาต เนื่องจาก ......................................................................................</div>
+          <div class="m-sig">..........................................<br>(${esc(C.DIRECTOR_NAME)})<br>วันที่................................................</div></div>
+        <div class="m-box m-span"><b>● ผู้รับพัสดุครุภัณฑ์ ได้ตรวจสอบแล้ว</b><div>☐ ครบตามรายการ ☐ ไม่ครบ รายการที่ ..... ☐ สภาพสมบูรณ์ ☐ สภาพไม่สมบูรณ์ เนื่องจาก ......................</div>
+          <div class="m-two m-small"><span>ผู้ส่งมอบ: ${esc(l.handed_by || '')}</span><span>เลขที่ใบยืมในระบบ: ${esc(l.loan_no)}</span></div></div>
+        ${box('● ผู้ส่งคืนครุภัณฑ์', '')}
+        ${box('● ผู้รับคืนครุภัณฑ์', '')}
+      </div></div>`;
+    document.body.classList.add('printing');
+    const img = $('printArea').querySelector('img');
+    const go = () => setTimeout(() => window.print(), 50);
+    const done = () => { document.body.classList.remove('printing'); $('printArea').innerHTML = ''; removeEventListener('afterprint', done); };
+    addEventListener('afterprint', done);
+    if (img.complete) go(); else { img.onload = go; img.onerror = go; }
+  }
+
+  // ================= ยกเลิกรายการยืม (ผู้ดูแล) =================
+  async function cancelLoan(loan) {
+    if (!A.isAdmin) { Swal.fire({ icon: 'info', text: 'ยกเลิกรายการได้เฉพาะผู้ดูแลระบบ (เข้าสู่ระบบที่ จัดการระบบ)' }); return; }
+    const res = await Swal.fire({
+      icon: 'warning', titleText: `ยกเลิกรายการยืม ${loan.loan_no}`,
+      html: `ผู้ยืม <b>${esc(loan.borrower_name)}</b> · ${loan.items.length} ชิ้น<br><span class="small text-muted">อุปกรณ์จะกลับเป็น "ว่าง" และประวัติจะบันทึกว่ายกเลิก</span>`,
+      input: 'text', inputLabel: 'เหตุผลที่ยกเลิก', inputAttributes: { maxlength: 300 },
+      showCancelButton: true, confirmButtonText: 'ยกเลิกรายการ', cancelButtonText: 'ไม่ยกเลิก', confirmButtonColor: '#dc2626',
+      inputValidator: (v) => (!v.trim() ? 'กรุณาระบุเหตุผล' : undefined),
+    });
+    if (!res.isConfirmed) return;
+    A.loading(true);
+    try {
+      await q(sb.rpc('cancel_loan', { p_loan_id: loan.loan_id, p_reason: res.value.trim() }));
+      A.refreshOverdueBadge();
+      await loadReturnLoans();
+      A.toast('ยกเลิกรายการแล้ว');
+    } catch (e) { A.alertError(e); } finally { A.loading(false); }
+  }
+
   // ================= คืน =================
   // เลือกผู้ยืม -> แสดงรายการที่ยังค้าง -> กด "คืน" -> ป๊อปอัประบุคืนกับใคร / สถานที่ (วันเวลาคืนบันทึกอัตโนมัติ)
   const ret = { borrower: '', loans: [], lastReceiver: '' };
@@ -213,7 +301,9 @@
           <td>${esc(l.purpose)}</td>
           <td>${esc(l.place || '')}</td>
           <td class="text-nowrap">${esc(A.fmtDateTime(l.borrowed_at))}<div class="small ${over > 0 ? 'text-danger fw-bold' : 'text-muted'}">กำหนดคืน ${esc(A.fmtDate(l.due_date + 'T12:00:00'))}${over > 0 ? ` (เกิน ${over} วัน)` : ''}</div></td>
-          <td class="text-center"><button class="btn-yellow btn-sm px-3 py-1" data-return="${i}"><i class="bi bi-box-arrow-in-down-left me-1"></i>คืน</button></td></tr>`;
+          <td class="text-center text-nowrap"><button class="btn-yellow btn-sm px-3 py-1" data-return="${i}"><i class="bi bi-box-arrow-in-down-left me-1"></i>คืน</button>
+            <div class="mt-1 d-flex gap-1 justify-content-center"><button class="btn btn-outline-secondary btn-sm py-0" data-print="${i}" title="พิมพ์ใบยืม"><i class="bi bi-printer"></i></button>
+            <button class="btn btn-outline-danger btn-sm py-0 admin-only" data-cancel="${i}" title="ยกเลิกรายการยืม (ผู้ดูแล)"><i class="bi bi-x-circle"></i></button></div></td></tr>`;
       }).join('') : '<tr><td colspan="6" class="text-center text-muted">ผู้ยืมคนนี้ไม่มีอุปกรณ์ค้างคืน</td></tr>';
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
@@ -232,14 +322,15 @@
           <td><input class="form-control form-control-sm rt-note" data-i="${i}" maxlength="200"></td></tr>`).join('')}
         </tbody></table>
         <div class="row g-2">
-          <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร <span class="text-danger">*</span></label><select id="rtBy" class="form-select"><option value="">- เลือกผู้รับคืน -</option>${(C.HANDOVER_STAFF || []).map((n) => `<option value="${esc(n)}" ${n === ret.lastReceiver ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-          <div class="col-md-6"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200"></div>
+          <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร <span class="text-danger">*</span></label><select id="rtBy" class="form-select"><option value="">- เลือกผู้รับคืน -</option>${handlerOptions(ret.lastReceiver)}</select></div>
+          <div class="col-md-6"><label class="form-label" for="rtPin">PIN ผู้รับคืน <span class="text-danger">*</span></label><input id="rtPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="ตัวเลข 6 หลัก"></div>
+          <div class="col-12"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200"></div>
         </div>
         <div class="small text-muted mt-2"><i class="bi bi-clock"></i> วันเวลาคืนบันทึกอัตโนมัติเมื่อกดบันทึก</div></div>`,
       showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
       focusConfirm: false,
       didOpen: (pop) => { pop.querySelector('#rtBy').focus(); },
-      preConfirm: () => {
+      preConfirm: async () => {
         const pop = Swal.getPopup();
         const items = loan.items.map((x, i) => ({
           code: x.asset_code, pick: pop.querySelector(`.rt-pick[data-i="${i}"]`).checked,
@@ -250,13 +341,19 @@
         if (!by) { Swal.showValidationMessage('กรุณาเลือก คืนกับใคร'); return false; }
         const noNote = items.filter((x) => x.condition !== 'ok' && !x.note).map((x) => x.code);
         if (noNote.length) { Swal.showValidationMessage('ระบุหมายเหตุของชิ้นที่ชำรุด/ไม่ครบ: ' + noNote.join(', ')); return false; }
-        return { items: items.map(({ code, condition, note }) => ({ code, condition, note })), by, place: pop.querySelector('#rtPlace').value.trim() };
+        const pin = pop.querySelector('#rtPin').value.trim();
+        if (!/^[0-9]{6}$/.test(pin)) { Swal.showValidationMessage('กรุณาใส่ PIN ผู้รับคืน (ตัวเลข 6 หลัก)'); return false; }
+        try {
+          const r = await q(sb.rpc('return_assets', { p_items: items.map(({ code, condition, note }) => ({ code, condition, note })), p_received_by: by, p_place: pop.querySelector('#rtPlace').value.trim(), p_pin: pin }));
+          if (r.error) { pop.querySelector('#rtPin').value = ''; Swal.showValidationMessage(r.error); return false; }
+          return { r, by };
+        } catch (e) { Swal.showValidationMessage(A.errText(e)); return false; }
       },
     });
     if (!res.isConfirmed) return;
     A.loading(true);
     try {
-      const r = await q(sb.rpc('return_assets', { p_items: res.value.items, p_received_by: res.value.by, p_place: res.value.place }));
+      const r = res.value.r;
       ret.lastReceiver = res.value.by;
       A.refreshOverdueBadge();
       await loadReturnLoans();
@@ -268,7 +365,13 @@
   A.pages.return = {
     init() {
       initBorrowerSelect('returnBorrower', (code) => { ret.borrower = code; loadReturnLoans(); });
-      $('returnLoans').addEventListener('click', (e) => { const b = e.target.closest('[data-return]'); if (b) openReturn(ret.loans[+b.dataset.return]); });
+      $('returnLoans').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-return],[data-print],[data-cancel]');
+        if (!b) return;
+        if (b.dataset.return) openReturn(ret.loans[+b.dataset.return]);
+        else if (b.dataset.print) printLoanSlip(ret.loans[+b.dataset.print]);
+        else cancelLoan(ret.loans[+b.dataset.cancel]);
+      });
     },
     show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); else if (ret.borrower) loadReturnLoans(); },
   };
@@ -294,7 +397,7 @@
       const [counts, rows, hist] = await Promise.all([
         Promise.all(Object.keys(A.STATUS).map((s) => q(sb.from('assets').select('id', { count: 'exact', head: true }).eq('status', s)).then((r) => [s, r.count || 0]))),
         q(sb.from('v_outstanding').select('*').order('due_date').order('loan_no').limit(2000)),
-        q(sb.from('v_loan_history').select('borrowed_at, returned_at, asset_code, asset_name, borrower_code, borrower_name').gte('borrowed_at', since).limit(10000)),
+        q(sb.from('v_loan_history').select('borrowed_at, returned_at, asset_code, asset_name, borrower_code, borrower_name').is('cancelled_at', null).gte('borrowed_at', since).limit(10000)),
       ]);
       const c = Object.fromEntries(counts);
       const total = counts.reduce((s, [k, n]) => s + (k === 'disposed' ? 0 : n), 0);
@@ -398,8 +501,8 @@
         <td>${esc(r.borrower_name)} <span class="small text-muted">(${esc(r.borrower_code)})</span></td>
         <td><b>${esc(r.asset_code)}</b> ${esc(r.asset_name)}</td><td>${esc(r.purpose)}</td>
         <td class="small text-nowrap">${esc(A.fmtDate(r.due_date + 'T12:00:00'))}</td>
-        <td class="small text-nowrap">${r.returned_at ? esc(A.fmtDateTime(r.returned_at)) : '<span class="badge bg-warning text-dark">ยังไม่คืน</span>'}</td>
-        <td class="small">${esc(condText(r))}</td>
+        <td class="small text-nowrap">${r.cancelled_at ? `<span class="badge bg-secondary">ยกเลิก</span><div>${esc(A.fmtDateTime(r.cancelled_at))}</div>` : r.returned_at ? esc(A.fmtDateTime(r.returned_at)) : '<span class="badge bg-warning text-dark">ยังไม่คืน</span>'}</td>
+        <td class="small">${r.cancelled_at ? 'ยกเลิก: ' + esc(r.cancel_reason || '') : esc(condText(r))}</td>
         <td class="small">${r.lent_by ? 'ส่งมอบ: ' + esc(r.lent_by) : ''}${r.received_by ? '<br>รับคืน: ' + esc(r.received_by) : ''}</td></tr>`).join('')
         : '<tr><td colspan="9" class="text-center text-muted">ไม่พบรายการ</td></tr>';
       const start = count ? hPage * PAGE + 1 : 0;
@@ -419,7 +522,7 @@
       A.downloadCsv(`ประวัติยืมคืน_${A.isoToday()}.csv`, [
         ['เลขที่ใบยืม', 'วันเวลายืม', 'รหัสผู้ยืม', 'ผู้ยืม', 'โทรศัพท์', 'อีเมล', 'เลขครุภัณฑ์', 'ครุภัณฑ์', 'เพื่อใช้งาน', 'สถานที่ใช้งาน', 'กำหนดคืน', 'รับอุปกรณ์กับ', 'วันเวลาคืน', 'คืนกับ', 'สถานที่คืน', 'สภาพ', 'หมายเหตุ'],
         ...rows.map((r) => [r.loan_no, A.fmtDateTime(r.borrowed_at), r.borrower_code, r.borrower_name, r.phone, r.email, r.asset_code, r.asset_name, r.purpose, r.place,
-          A.fmtDate(r.due_date + 'T12:00:00'), r.lent_by, A.fmtDateTime(r.returned_at), r.received_by, r.return_place, r.return_condition ? A.CONDITION[r.return_condition] : 'ยังไม่คืน', r.return_note]),
+          A.fmtDate(r.due_date + 'T12:00:00'), r.lent_by, A.fmtDateTime(r.returned_at), r.received_by, r.return_place, r.cancelled_at ? 'ยกเลิกรายการ' : r.return_condition ? A.CONDITION[r.return_condition] : 'ยังไม่คืน', r.cancelled_at ? r.cancel_reason : r.return_note]),
       ]);
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
