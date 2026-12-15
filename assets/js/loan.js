@@ -168,6 +168,7 @@
   A.pages.borrow = {
     init() {
       initBorrowerSelect('borrowerSelect', pickBorrower);
+      $('borrowHandedBy').insertAdjacentHTML('beforeend', (C.HANDOVER_STAFF || []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join(''));
       $('borrowAt').value = nowLocalInput();
       $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
       $('borrowDue').min = A.isoToday();
