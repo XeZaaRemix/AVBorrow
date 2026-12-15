@@ -98,7 +98,7 @@
   window.App = App;
 
   const TITLES = {
-    borrow: 'ยืมครุภัณฑ์', return: 'คืนครุภัณฑ์', overview: 'ภาพรวม (แดชบอร์ด)', history: 'ประวัติการยืม-คืน',
+    borrow: 'ขอยืมครุภัณฑ์', approve: 'อนุมัติคำขอยืม', return: 'คืนครุภัณฑ์', overview: 'ภาพรวม (แดชบอร์ด)', history: 'ประวัติการยืม-คืน',
     search: 'ค้นหาครุภัณฑ์', admin: 'จัดการระบบ (Admin)',
   };
   const ADMIN_TABS = ['assets', 'borrowers', 'staff', 'labels'];
@@ -168,6 +168,8 @@
       const { count } = await q(sb.from('v_outstanding').select('item_id', { count: 'exact', head: true }).gt('overdue_days', 0));
       const b = $('overdueBadge');
       b.textContent = count; b.style.display = count ? '' : 'none';
+      const pc = new Set((await q(sb.from('v_pending_requests').select('loan_id').limit(5000))).map((x) => x.loan_id)).size;
+      const pb = $('pendingBadge'); pb.textContent = pc; pb.style.display = pc ? '' : 'none';
     } catch (e) { /* ป้ายเตือนไม่สำคัญพอจะเด้งข้อความ */ }
   }
   App.refreshOverdueBadge = refreshOverdueBadge;

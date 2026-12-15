@@ -116,3 +116,5 @@ tr.overdue td { background: #fef2f2 !important; }
   .memo .m-gap { display: inline-block; width: 45mm; }
   .memo .m-small { font-size: 9pt; color: #333; margin-top: 0.5mm; }
 }
+
+.staff-confirm { background: #fefce8; border: 1px solid #fde047; border-radius: 10px; padding: 10px 12px; }

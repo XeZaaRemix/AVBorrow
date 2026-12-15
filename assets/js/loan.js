@@ -63,7 +63,12 @@
 
   async function loadAvailableAssets() {
     try {
-      borrow.assets = await q(sb.from('assets').select('code, name, model, accessories').eq('status', 'available').order('code').limit(5000));
+      const [list, pend] = await Promise.all([
+        q(sb.from('assets').select('code, name, model, accessories').eq('status', 'available').order('code').limit(5000)),
+        q(sb.from('v_pending_requests').select('asset_code').limit(5000)),
+      ]);
+      const held = new Set(pend.map((x) => x.asset_code));
+      borrow.assets = list.filter((x) => !held.has(x.code));
       borrow.rows = borrow.rows.map((c) => (borrow.assets.some((a) => a.code === c) ? c : ''));
       renderBorrowItems();
     } catch (e) { A.alertError(e); }
@@ -128,8 +133,6 @@
     if (!due) p.push('กำหนดวันคืน'); else if (at && due < at.slice(0, 10)) p.push('กำหนดวันคืนต้องไม่ก่อนวันยืม');
     if (!$('borrowPurpose').value.trim()) p.push('เพื่อใช้งาน / วัตถุประสงค์');
     if (!borrow.rows.some(Boolean)) p.push('รายการอุปกรณ์ (อย่างน้อย 1 ชิ้น)');
-    if (!$('borrowHandedBy').value.trim()) p.push('รับอุปกรณ์กับใคร');
-    if (!/^[0-9]{6}$/.test($('borrowPin').value.trim())) p.push('PIN ของผู้ส่งมอบ (ตัวเลข 6 หลัก)');
     return p;
   }
 
@@ -138,32 +141,28 @@
     if (p.length) { Swal.fire({ icon: 'warning', titleText: 'กรอกข้อมูลไม่ครบ', html: '<ul class="text-start mb-0">' + p.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' }); return; }
     const codes = borrow.rows.filter(Boolean);
     const name = (borrowerInfo[borrow.borrower] || {}).full_name || $('borrowerSelect').selectedOptions[0].textContent;
-    const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันบันทึกการยืม',
-      html: `ผู้ยืม <b>${esc(name)}</b><br>อุปกรณ์ <b>${codes.length}</b> ชิ้น · คืนภายใน <b>${esc(A.fmtDate($('borrowDue').value + 'T12:00:00'))}</b>`,
-      showCancelButton: true, confirmButtonText: 'บันทึกข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
+    const ok = await Swal.fire({ icon: 'question', titleText: 'ยืนยันส่งคำขอยืม',
+      html: `ผู้ขอยืม <b>${esc(name)}</b><br>อุปกรณ์ <b>${codes.length}</b> ชิ้น · คืนภายใน <b>${esc(A.fmtDate($('borrowDue').value + 'T12:00:00'))}</b><div class="small text-muted mt-2">เจ้าหน้าที่จะตรวจสอบและอนุมัติก่อนรับอุปกรณ์</div>`,
+      showCancelButton: true, confirmButtonText: 'ส่งคำขอ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a' });
     if (!ok.isConfirmed) return;
     A.loading(true);
     try {
-      const r = await q(sb.rpc('borrow_assets', {
+      const r = await q(sb.rpc('request_loan', {
         p_borrower_code: borrow.borrower, p_asset_codes: codes,
         p_purpose: $('borrowPurpose').value.trim(), p_place: $('borrowPlace').value.trim(), p_due_date: $('borrowDue').value,
-        p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(),
-        p_borrowed_at: $('borrowAt').value + ':00+07:00', p_handed_by: $('borrowHandedBy').value.trim(), p_pin: $('borrowPin').value.trim(),
+        p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(), p_borrowed_at: $('borrowAt').value + ':00+07:00',
       }));
-      $('borrowPin').value = '';
-      if (r.error) { A.loading(false); Swal.fire({ icon: 'error', titleText: 'บันทึกไม่สำเร็จ', text: r.error }); return; }
       const slip = {
         loan_no: r.loan_no, borrower_code: borrow.borrower, borrower_name: name, phone: $('borrowPhone').value.trim(), email: $('borrowEmail').value.trim(),
         borrowed_at: $('borrowAt').value + ':00+07:00', due_date: r.due_date, purpose: $('borrowPurpose').value.trim(), place: $('borrowPlace').value.trim(),
-        handed_by: $('borrowHandedBy').value, items: codes.map((c) => { const a = assetOf(c) || { code: c, name: '' }; return { asset_code: a.code, asset_name: a.name, accessories: a.accessories }; }),
+        items: codes.map((c) => { const a = assetOf(c) || { code: c, name: '' }; return { asset_code: a.code, asset_name: a.name, accessories: a.accessories }; }),
       };
-      const handedBy = $('borrowHandedBy').value;
       clearBorrow();
-      $('borrowHandedBy').value = handedBy; // ผู้ส่งมอบมักเป็นคนเดิมทั้งวัน
       A.refreshOverdueBadge();
       A.loading(false);
-      const done = await Swal.fire({ icon: 'success', titleText: 'บันทึกการยืมแล้ว', html: `เลขที่ใบยืม <b>${esc(r.loan_no)}</b><br>${r.count} ชิ้น · กำหนดคืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}`,
-        showDenyButton: true, denyButtonText: '<i class="bi bi-printer me-1"></i>พิมพ์ใบยืม', denyButtonColor: '#ca8a04', confirmButtonText: 'ปิด' });
+      const done = await Swal.fire({ icon: 'success', titleText: 'ส่งคำขอยืมแล้ว',
+        html: `เลขที่คำขอ <b>${esc(r.loan_no)}</b> · ${r.count} ชิ้น<br><span class="text-warning-emphasis">รอเจ้าหน้าที่อนุมัติ</span> แล้วติดต่อรับอุปกรณ์ได้ที่งานวิทยบริการฯ`,
+        showDenyButton: true, denyButtonText: '<i class="bi bi-printer me-1"></i>พิมพ์บันทึกข้อความ', denyButtonColor: '#ca8a04', confirmButtonText: 'ปิด' });
       if (done.isDenied) printLoanSlip(slip);
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
@@ -171,7 +170,7 @@
   function clearBorrow() {
     jQuery('#borrowerSelect').val('').trigger('change.select2');
     borrow.borrower = null; $('borrowerCard').innerHTML = '';
-    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput', 'borrowHandedBy', 'borrowPin'].forEach((id) => { $(id).value = ''; });
+    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput'].forEach((id) => { $(id).value = ''; });
     $('borrowAt').value = nowLocalInput();
     $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
     borrow.rows = [''];
@@ -181,7 +180,6 @@
   A.pages.borrow = {
     init() {
       initBorrowerSelect('borrowerSelect', pickBorrower);
-      loadHandlers();
       $('borrowAt').value = nowLocalInput();
       $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
       $('borrowDue').min = A.isoToday();
@@ -210,8 +208,6 @@
   async function loadHandlers() {
     try {
       handlers = await q(sb.from('v_handlers').select('full_name, has_pin').eq('active', true).order('sort').order('full_name'));
-      const keep = $('borrowHandedBy').value;
-      $('borrowHandedBy').innerHTML = '<option value="">- เลือกผู้ส่งมอบ -</option>' + handlerOptions(keep);
     } catch (e) { A.alertError(e); }
   }
   const handlerOptions = (sel) => handlers.map((h) => `<option value="${esc(h.full_name)}" ${h.full_name === sel ? 'selected' : ''}>${esc(h.full_name)}${h.has_pin ? '' : ' (ยังไม่ตั้ง PIN)'}</option>`).join('');
@@ -280,6 +276,95 @@
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
+  // ================= อนุมัติคำขอยืม (เจ้าหน้าที่ใส่ PIN) =================
+  const apv = { loans: [], lastHandler: '' };
+  async function loadPending() {
+    const tb = $('pendingBody');
+    A.loading(true);
+    try {
+      const rows = await q(sb.from('v_pending_requests').select('*').order('requested_at').order('asset_code').limit(2000));
+      const by = new Map();
+      rows.forEach((r) => { if (!by.has(r.loan_id)) by.set(r.loan_id, { ...r, items: [] }); by.get(r.loan_id).items.push(r); });
+      apv.loans = [...by.values()];
+      tb.innerHTML = apv.loans.length ? apv.loans.map((l, i) => {
+        const busy = l.items.filter((x) => x.asset_status !== 'available');
+        return `<tr>
+          <td>${esc(l.borrower_name)}<div class="small text-muted">${esc(l.loan_no)} · ยื่น ${esc(A.fmtDateTime(l.requested_at))}</div></td>
+          <td>${l.items.map((x) => `<div><b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}${x.asset_status !== 'available' ? ` <span class="badge bg-danger">${esc(A.STATUS[x.asset_status][0])}</span>` : ''}</div>`).join('')}</td>
+          <td>${esc(l.purpose)}</td><td>${esc(l.place || '')}</td>
+          <td class="text-nowrap">${esc(A.fmtDateTime(l.borrowed_at))}<div class="small text-muted">คืน ${esc(A.fmtDate(l.due_date + 'T12:00:00'))}</div></td>
+          <td class="text-center text-nowrap">
+            <button class="btn-green btn-sm px-3 py-1" data-approve="${i}" ${busy.length ? 'disabled title="มีอุปกรณ์ไม่ว่าง"' : ''}><i class="bi bi-check2-circle me-1"></i>อนุมัติ</button>
+            <div class="mt-1 d-flex gap-1 justify-content-center">
+              <button class="btn btn-outline-danger btn-sm py-0" data-reject="${i}"><i class="bi bi-x-lg"></i> ไม่อนุมัติ</button>
+              <button class="btn btn-outline-secondary btn-sm py-0" data-pprint="${i}" title="พิมพ์บันทึกข้อความ"><i class="bi bi-printer"></i></button></div></td></tr>`;
+      }).join('') : '<tr><td colspan="6" class="text-center text-muted">ไม่มีคำขอที่รออนุมัติ</td></tr>';
+    } catch (e) { A.alertError(e); } finally { A.loading(false); }
+  }
+
+  const staffBox = (title) => `<div class="staff-confirm text-start mt-3"><div class="fw-bold mb-2"><i class="bi bi-shield-lock me-1"></i>${title}</div>
+    <select id="apBy" class="form-select mb-2"><option value="">- เลือกชื่อเจ้าหน้าที่ -</option>${handlerOptions(apv.lastHandler)}</select>
+    <input id="apPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="PIN 6 หลัก"></div>`;
+  const readStaff = () => {
+    const pop = Swal.getPopup(); const by = pop.querySelector('#apBy').value; const pin = pop.querySelector('#apPin').value.trim();
+    if (!by) { Swal.showValidationMessage('เลือกชื่อเจ้าหน้าที่'); return null; }
+    if (!/^[0-9]{6}$/.test(pin)) { Swal.showValidationMessage('ใส่ PIN 6 หลัก'); return null; }
+    return { by, pin };
+  };
+
+  async function approveRequest(l) {
+    const res = await Swal.fire({ titleText: `อนุมัติคำขอ ${l.loan_no}`, width: 600,
+      html: `<div class="text-start small">ผู้ขอยืม <b>${esc(l.borrower_name)}</b> · ${esc(l.purpose)}<br>${l.items.map((x) => `• <b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}`).join('<br>')}</div>${staffBox('เจ้าหน้าที่ผู้อนุมัติและส่งมอบอุปกรณ์')}`,
+      showCancelButton: true, confirmButtonText: 'อนุมัติและส่งมอบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', focusConfirm: false,
+      preConfirm: async () => {
+        const s = readStaff(); if (!s) return false;
+        try {
+          const r = await q(sb.rpc('approve_loan', { p_loan_id: l.loan_id, p_handed_by: s.by, p_pin: s.pin }));
+          if (r.error) { Swal.getPopup().querySelector('#apPin').value = ''; Swal.showValidationMessage(r.error); return false; }
+          return { r, by: s.by };
+        } catch (e) { Swal.showValidationMessage(A.errText(e)); return false; }
+      } });
+    if (!res.isConfirmed) return;
+    apv.lastHandler = res.value.by;
+    const r = res.value.r;
+    A.refreshOverdueBadge(); loadPending();
+    const done = await Swal.fire({ icon: 'success', titleText: 'อนุมัติแล้ว', html: `ส่งมอบอุปกรณ์ ${r.count} ชิ้นให้ <b>${esc(l.borrower_name)}</b><br>กำหนดคืน ${esc(A.fmtDate(r.due_date + 'T12:00:00'))}`,
+      showDenyButton: true, denyButtonText: '<i class="bi bi-printer me-1"></i>พิมพ์บันทึกข้อความ', denyButtonColor: '#ca8a04', confirmButtonText: 'ปิด' });
+    if (done.isDenied) printLoanSlip({ ...l, phone: r.phone, email: r.email, handed_by: res.value.by });
+  }
+
+  async function rejectRequest(l) {
+    const res = await Swal.fire({ icon: 'warning', titleText: `ไม่อนุมัติคำขอ ${l.loan_no}`,
+      html: `<div class="text-start"><label class="form-label" for="rjReason">เหตุผล <span class="text-danger">*</span></label><input id="rjReason" class="form-control" maxlength="300"></div>${staffBox('เจ้าหน้าที่ผู้พิจารณา')}`,
+      showCancelButton: true, confirmButtonText: 'ไม่อนุมัติ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626', focusConfirm: false,
+      preConfirm: async () => {
+        const reason = Swal.getPopup().querySelector('#rjReason').value.trim();
+        if (!reason) { Swal.showValidationMessage('ระบุเหตุผล'); return false; }
+        const s = readStaff(); if (!s) return false;
+        try {
+          const r = await q(sb.rpc('reject_loan', { p_loan_id: l.loan_id, p_reason: reason, p_handed_by: s.by, p_pin: s.pin }));
+          if (r.error) { Swal.getPopup().querySelector('#apPin').value = ''; Swal.showValidationMessage(r.error); return false; }
+          return s.by;
+        } catch (e) { Swal.showValidationMessage(A.errText(e)); return false; }
+      } });
+    if (!res.isConfirmed) return;
+    apv.lastHandler = res.value;
+    A.toast('บันทึกไม่อนุมัติแล้ว'); A.refreshOverdueBadge(); loadPending();
+  }
+
+  A.pages.approve = {
+    init() {
+      $('btnPendingRefresh').addEventListener('click', loadPending);
+      $('pendingBody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-approve],[data-reject],[data-pprint]'); if (!b) return;
+        if (b.dataset.approve) approveRequest(apv.loans[+b.dataset.approve]);
+        else if (b.dataset.reject) rejectRequest(apv.loans[+b.dataset.reject]);
+        else printLoanSlip(apv.loans[+b.dataset.pprint]);
+      });
+    },
+    show() { if (!handlers.length) loadHandlers(); if (!borrowerOptionsLoaded) loadBorrowerOptions(); loadPending(); },
+  };
+
   // ================= คืน =================
   // เลือกผู้ยืม -> แสดงรายการที่ยังค้าง -> กด "คืน" -> ป๊อปอัประบุคืนกับใคร / สถานที่ (วันเวลาคืนบันทึกอัตโนมัติ)
   const ret = { borrower: '', loans: [], lastReceiver: '' };
@@ -323,7 +408,7 @@
         </tbody></table>
         <div class="row g-2">
           <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร <span class="text-danger">*</span></label><select id="rtBy" class="form-select"><option value="">- เลือกผู้รับคืน -</option>${handlerOptions(ret.lastReceiver)}</select></div>
-          <div class="col-md-6"><label class="form-label" for="rtPin">PIN ผู้รับคืน <span class="text-danger">*</span></label><input id="rtPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="ตัวเลข 6 หลัก"></div>
+          <div class="col-md-6"><label class="form-label" for="rtPin">PIN เจ้าหน้าที่ผู้รับคืน <span class="text-danger">*</span></label><input id="rtPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="ตัวเลข 6 หลัก"></div>
           <div class="col-12"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200"></div>
         </div>
         <div class="small text-muted mt-2"><i class="bi bi-clock"></i> วันเวลาคืนบันทึกอัตโนมัติเมื่อกดบันทึก</div></div>`,
@@ -373,7 +458,7 @@
         else cancelLoan(ret.loans[+b.dataset.cancel]);
       });
     },
-    show() { if (!borrowerOptionsLoaded) loadBorrowerOptions(); else if (ret.borrower) loadReturnLoans(); },
+    show() { if (!handlers.length) loadHandlers(); if (!borrowerOptionsLoaded) loadBorrowerOptions(); else if (ret.borrower) loadReturnLoans(); },
   };
 
   // ================= ค้างคืน / ภาพรวม =================
