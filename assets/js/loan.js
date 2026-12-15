@@ -232,7 +232,7 @@
           <td><input class="form-control form-control-sm rt-note" data-i="${i}" maxlength="200"></td></tr>`).join('')}
         </tbody></table>
         <div class="row g-2">
-          <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร (ระบุชื่อ) <span class="text-danger">*</span></label><input id="rtBy" class="form-control" maxlength="120" value="${esc(ret.lastReceiver)}"></div>
+          <div class="col-md-6"><label class="form-label" for="rtBy">คืนกับใคร <span class="text-danger">*</span></label><select id="rtBy" class="form-select"><option value="">- เลือกผู้รับคืน -</option>${(C.HANDOVER_STAFF || []).map((n) => `<option value="${esc(n)}" ${n === ret.lastReceiver ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
           <div class="col-md-6"><label class="form-label" for="rtPlace">สถานที่คืน</label><input id="rtPlace" class="form-control" maxlength="200"></div>
         </div>
         <div class="small text-muted mt-2"><i class="bi bi-clock"></i> วันเวลาคืนบันทึกอัตโนมัติเมื่อกดบันทึก</div></div>`,
@@ -247,7 +247,7 @@
         })).filter((x) => x.pick);
         const by = pop.querySelector('#rtBy').value.trim();
         if (!items.length) { Swal.showValidationMessage('ติ๊กอุปกรณ์ที่คืนอย่างน้อย 1 ชิ้น'); return false; }
-        if (!by) { Swal.showValidationMessage('กรุณาระบุชื่อ คืนกับใคร'); return false; }
+        if (!by) { Swal.showValidationMessage('กรุณาเลือก คืนกับใคร'); return false; }
         const noNote = items.filter((x) => x.condition !== 'ok' && !x.note).map((x) => x.code);
         if (noNote.length) { Swal.showValidationMessage('ระบุหมายเหตุของชิ้นที่ชำรุด/ไม่ครบ: ' + noNote.join(', ')); return false; }
         return { items: items.map(({ code, condition, note }) => ({ code, condition, note })), by, place: pop.querySelector('#rtPlace').value.trim() };
