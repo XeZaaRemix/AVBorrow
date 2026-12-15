@@ -80,7 +80,7 @@
     a = a || { status: 'available' };
     const statusOpts = Object.entries(A.STATUS).filter(([k]) => k !== 'borrowed' || a.status === 'borrowed').map(([k, [t]]) => [k, t]);
     openEdit(isNew ? 'เพิ่มครุภัณฑ์' : 'แก้ไข ' + a.code, [
-      { key: 'code', label: 'เลขครุภัณฑ์ (อังกฤษ/ตัวเลข)', required: true, code: true, col: 4, readonly: !isNew },
+      { key: 'code', label: 'เลขครุภัณฑ์ (อังกฤษ/ตัวเลข)', required: true, code: true, col: 4 },
       { key: 'name', label: 'ชื่อครุภัณฑ์', required: true, col: 8 },
       { key: 'category', label: 'ประเภท', col: 4, list: 'assetCategoryList' }, { key: 'model', label: 'ยี่ห้อ / รุ่น', col: 4 }, { key: 'serial_no', label: 'Serial No.', col: 4 }, { key: 'unit', label: 'หน่วยนับ', col: 4, list: 'unitList' },
       { key: 'accessories', label: 'อุปกรณ์เสริม (ให้ตรวจตอนยืม-คืน)', col: 12 },
@@ -90,7 +90,10 @@
       { key: 'note', label: 'หมายเหตุ', type: 'textarea', col: 12 },
     ], a, async (v) => {
       if (isNew) await q(sb.from('assets').insert(v));
-      else await q(sb.from('assets').update(v).eq('id', a.id));
+      else {
+        if (v.code && v.code !== a.code && assets.some((x) => x.code === v.code && x.id !== a.id)) throw new Error('เลขครุภัณฑ์ ' + v.code + ' มีอยู่แล้ว');
+        await q(sb.from('assets').update(v).eq('id', a.id));
+      }
       await loadAssets();
     });
     if (a.status === 'borrowed') $('ef_status').disabled = true;
