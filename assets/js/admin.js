@@ -48,7 +48,7 @@
 
   // ================= ทะเบียนครุภัณฑ์ =================
   let assets = [];
-  const ASSET_COLS = ['code', 'name', 'category', 'model', 'serial_no', 'accessories', 'location', 'acquired_year', 'price', 'note'];
+  const ASSET_COLS = ['code', 'name', 'category', 'model', 'serial_no', 'accessories', 'location', 'acquired_year', 'price', 'note', 'unit'];
   async function loadAssets() {
     A.loading(true);
     try { assets = await q(sb.from('assets').select('*').order('code').limit(10000)); renderAssets(); renderLabels(); } catch (e) { A.alertError(e); } finally { A.loading(false); }
@@ -69,7 +69,7 @@
     openEdit(isNew ? 'เพิ่มครุภัณฑ์' : 'แก้ไข ' + a.code, [
       { key: 'code', label: 'เลขครุภัณฑ์ (อังกฤษ/ตัวเลข)', required: true, code: true, col: 4, readonly: !isNew },
       { key: 'name', label: 'ชื่อครุภัณฑ์', required: true, col: 8 },
-      { key: 'category', label: 'ประเภท', col: 4, list: 'assetCategoryList' }, { key: 'model', label: 'ยี่ห้อ / รุ่น', col: 4 }, { key: 'serial_no', label: 'Serial No.', col: 4 },
+      { key: 'category', label: 'ประเภท', col: 4, list: 'assetCategoryList' }, { key: 'model', label: 'ยี่ห้อ / รุ่น', col: 4 }, { key: 'serial_no', label: 'Serial No.', col: 4 }, { key: 'unit', label: 'หน่วยนับ', col: 4, list: 'unitList' },
       { key: 'accessories', label: 'อุปกรณ์เสริม (ให้ตรวจตอนยืม-คืน)', col: 12 },
       { key: 'location', label: 'ที่เก็บ', col: 4, list: 'locationList' },
       { key: 'status', label: 'สถานะ', type: 'select', options: statusOpts, col: 4, readonly: a.status === 'borrowed' },
@@ -86,7 +86,7 @@
     const rows = await readFile(input);
     if (!rows) return;
     const data = rows.map((r) => Object.fromEntries(ASSET_COLS.map((k) => {
-      let v = r[k] ?? ''; if (k === 'code') v = A.normalizeCode(v);
+      let v = r[k] ?? ''; if (k === 'code') v = A.normalizeCode(v); if (k === 'unit' && !String(v).trim()) v = 'เครื่อง';
       return [k, v === '' ? null : (k === 'acquired_year' || k === 'price' ? Number(v.replace(/,/g, '')) : v)];
     }))).filter((r) => r.code && r.name);
     if (!data.length) { Swal.fire({ icon: 'warning', text: 'ไม่พบข้อมูลในไฟล์ (ต้องมีคอลัมน์ code และ name)' }); return; }
@@ -109,6 +109,7 @@
       list('locationList', assets.map((a) => a.location).filter(Boolean));
       list('deptList', depts.map((r) => r.value).concat(rooms.map((r) => r.name)));
       list('assetCategoryList', assets.map((a) => a.category).filter(Boolean));
+      list('unitList', ['เครื่อง', 'ชุด', 'ตัว', 'อัน', 'ชิ้น', 'เส้น', 'คู่'].concat(assets.map((a) => a.unit).filter(Boolean)));
     } catch (e) { /* ไม่มีรายการแนะนำก็ยังพิมพ์เองได้ */ }
   }
   A.pages.assets = {
@@ -121,8 +122,8 @@
       $('assetCsv').addEventListener('change', (e) => importAssets(e.target));
       $('btnAssetSample').addEventListener('click', () => A.downloadCsv('ตัวอย่างนำเข้าครุภัณฑ์.csv', [
         ASSET_COLS,
-        ['AV-001', 'เครื่องฉายภาพโปรเจกเตอร์', 'ภาพ', 'Epson EB-X51', 'X5K1234567', 'รีโมท, สาย HDMI, สายไฟ', 'ห้องโสตทัศนูปกรณ์', '2567', '18500', ''],
-        ['AV-002', 'ไมโครโฟนไร้สาย', 'เสียง', 'Shure BLX24', '', 'ตัวรับสัญญาณ, ถ่าน 2 ก้อน', 'ห้องโสตทัศนูปกรณ์', '2566', '9800', 'ชุดที่ 1'],
+        ['AV-001', 'เครื่องฉายภาพโปรเจกเตอร์', 'ภาพ', 'Epson EB-X51', 'X5K1234567', 'รีโมท, สาย HDMI, สายไฟ', 'ห้องโสตทัศนูปกรณ์', '2567', '18500', '', 'เครื่อง'],
+        ['AV-002', 'ไมโครโฟนไร้สาย', 'เสียง', 'Shure BLX24', '', 'ตัวรับสัญญาณ, ถ่าน 2 ก้อน', 'ห้องโสตทัศนูปกรณ์', '2566', '9800', 'ชุดที่ 1', 'ชุด'],
       ]));
     },
     async show() { await loadAssets(); loadShared(); },

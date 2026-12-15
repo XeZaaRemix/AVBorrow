@@ -174,6 +174,23 @@
   }
   App.refreshOverdueBadge = refreshOverdueBadge;
 
+  /** ใต้ช่อง date / datetime-local แสดงวันที่แบบ dd/mm/yyyy พ.ศ. */
+  function updateBeHint(el) {
+    let h = el.nextElementSibling;
+    if (!h || !h.classList.contains('be-hint')) { h = document.createElement('div'); h.className = 'be-hint'; el.after(h); }
+    const v = el.value;
+    h.textContent = !v ? '' : el.type === 'date' ? 'พ.ศ. ' + fmtDate(v + 'T12:00:00+07:00') : 'พ.ศ. ' + fmtDateTime(v + ':00+07:00');
+  }
+  function initBeHints() {
+    document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach((el) => {
+      updateBeHint(el);
+      ['input', 'change'].forEach((ev) => el.addEventListener(ev, () => updateBeHint(el)));
+      // ค่าที่โค้ดตั้งให้ (เช่น ล้างฟอร์ม) ไม่ยิง event จึงตรวจซ้ำเป็นระยะ
+    });
+    setInterval(() => document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach(updateBeHint), 1000);
+  }
+  App.initBeHints = initBeHints;
+
   // ออกจากระบบเมื่อไม่ได้ใช้งาน
   let idleTimer;
   function resetIdle() {
@@ -220,6 +237,7 @@
     document.querySelectorAll('#adminTabs .nav-link').forEach((b) => b.addEventListener('click', () => showAdminTab(b.dataset.tab)));
     $('adminLoginModal').addEventListener('shown.bs.modal', () => $('adminUser').focus());
     Object.values(App.pages).forEach((p) => p.init && !p._inited && (p.init(), p._inited = true));
+    initBeHints();
     setAuthUi();
     refreshOverdueBadge();
     $('formAdminLogin').addEventListener('submit', async (ev) => {

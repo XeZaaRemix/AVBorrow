@@ -64,7 +64,7 @@
   async function loadAvailableAssets() {
     try {
       const [list, pend] = await Promise.all([
-        q(sb.from('assets').select('code, name, model, accessories').eq('status', 'available').order('code').limit(5000)),
+        q(sb.from('assets').select('code, name, model, accessories, unit').eq('status', 'available').order('code').limit(5000)),
         q(sb.from('v_pending_requests').select('asset_code').limit(5000)),
       ]);
       const held = new Set(pend.map((x) => x.asset_code));
@@ -133,6 +133,7 @@
     if (!due) p.push('กำหนดวันคืน'); else if (at && due < at.slice(0, 10)) p.push('กำหนดวันคืนต้องไม่ก่อนวันยืม');
     if (!$('borrowPurpose').value.trim()) p.push('เพื่อใช้งาน / วัตถุประสงค์');
     if (!borrow.rows.some(Boolean)) p.push('รายการอุปกรณ์ (อย่างน้อย 1 ชิ้น)');
+    if (!$('borrowHandedBy').value) p.push('รับอุปกรณ์กับใคร');
     return p;
   }
 
@@ -150,12 +151,13 @@
       const r = await q(sb.rpc('request_loan', {
         p_borrower_code: borrow.borrower, p_asset_codes: codes,
         p_purpose: $('borrowPurpose').value.trim(), p_place: $('borrowPlace').value.trim(), p_due_date: $('borrowDue').value,
-        p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(), p_borrowed_at: $('borrowAt').value + ':00+07:00',
+        p_phone: $('borrowPhone').value.trim(), p_email: $('borrowEmail').value.trim(), p_borrowed_at: $('borrowAt').value + ':00+07:00', p_handed_by: $('borrowHandedBy').value,
       }));
       const slip = {
         loan_no: r.loan_no, borrower_code: borrow.borrower, borrower_name: name, phone: $('borrowPhone').value.trim(), email: $('borrowEmail').value.trim(),
         borrowed_at: $('borrowAt').value + ':00+07:00', due_date: r.due_date, purpose: $('borrowPurpose').value.trim(), place: $('borrowPlace').value.trim(),
-        items: codes.map((c) => { const a = assetOf(c) || { code: c, name: '' }; return { asset_code: a.code, asset_name: a.name, accessories: a.accessories }; }),
+        items: codes.map((c) => { const a = assetOf(c) || { code: c, name: '' }; return { asset_code: a.code, asset_name: a.name, accessories: a.accessories, unit: a.unit }; }),
+        handed_by: $('borrowHandedBy').value,
       };
       clearBorrow();
       A.refreshOverdueBadge();
@@ -170,7 +172,7 @@
   function clearBorrow() {
     jQuery('#borrowerSelect').val('').trigger('change.select2');
     borrow.borrower = null; $('borrowerCard').innerHTML = '';
-    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput'].forEach((id) => { $(id).value = ''; });
+    ['borrowPhone', 'borrowEmail', 'borrowPurpose', 'borrowPlace', 'borrowItemInput', 'borrowHandedBy'].forEach((id) => { $(id).value = ''; });
     $('borrowAt').value = nowLocalInput();
     $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
     borrow.rows = [''];
@@ -180,6 +182,7 @@
   A.pages.borrow = {
     init() {
       initBorrowerSelect('borrowerSelect', pickBorrower);
+      loadHandlers();
       $('borrowAt').value = nowLocalInput();
       $('borrowDue').value = A.isoToday(C.DEFAULT_LOAN_DAYS);
       $('borrowDue').min = A.isoToday();
@@ -205,22 +208,26 @@
 
   // ================= เจ้าหน้าที่ส่งมอบ/รับคืน =================
   let handlers = [];
+  let signers = {};
   async function loadHandlers() {
     try {
       handlers = await q(sb.from('v_handlers').select('full_name, has_pin').eq('active', true).order('sort').order('full_name'));
+      const keep = $('borrowHandedBy').value;
+      $('borrowHandedBy').innerHTML = '<option value="">- เลือกเจ้าหน้าที่ -</option>' + handlers.map((h) => `<option value="${esc(h.full_name)}" ${h.full_name === keep ? 'selected' : ''}>${esc(h.full_name)}</option>`).join('');
+      if (!signers.loaded) q(sb.from('v_av_signers').select('*').maybeSingle()).then((s) => { signers = { ...(s || {}), loaded: true }; }).catch(() => {});
     } catch (e) { A.alertError(e); }
   }
   const handlerOptions = (sel) => handlers.map((h) => `<option value="${esc(h.full_name)}" ${h.full_name === sel ? 'selected' : ''}>${esc(h.full_name)}${h.has_pin ? '' : ' (ยังไม่ตั้ง PIN)'}</option>`).join('');
   A.reloadHandlers = loadHandlers;
 
   // ================= บันทึกข้อความขออนุญาตยืม (ตามแบบฟอร์มของวิทยาลัย, A4) =================
-  const thDate = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const thDate = (d) => A.fmtDate(d);
   const dots = (s, w) => `<span class="m-fill" style="min-width:${w}">${s ? esc(s) : '&nbsp;'}</span>`;
   function printLoanSlip(l) {
     const info = borrowerInfo[l.borrower_code] || {};
     const position = l.position || A.BORROWER_TYPE[info.type] || '';
     const due = l.due_date + 'T12:00:00+07:00';
-    const rows = l.items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.asset_name)}${x.accessories ? `<div class="m-acc">อุปกรณ์เสริม: ${esc(x.accessories)}</div>` : ''}</td><td class="c">${esc(x.asset_code)}</td><td class="c">1</td><td class="c"></td></tr>`).join('')
+    const rows = l.items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.asset_name)}${x.accessories ? `<div class="m-acc">อุปกรณ์เสริม: ${esc(x.accessories)}</div>` : ''}</td><td class="c">${esc(x.asset_code)}</td><td class="c">1</td><td class="c">${esc(x.unit || '')}</td></tr>`).join('')
       + '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 4 - l.items.length));
     const box = (title, name) => `<div class="m-box"><b>${title}</b><div class="m-line"></div><div class="m-sig">..........................................<br>(${name ? esc(name) : '<span class="m-gap"></span>'})<br>วันที่................................................</div></div>`;
     $('printArea').innerHTML = `<div class="memo">
@@ -240,9 +247,9 @@
       <div class="m-sign">ลงชื่อ.....................................ผู้ขอยืม<br>(${esc(l.borrower_name)})</div>
       <div class="m-grid">
         ${box('๑. ความเห็น หัวหน้างานวิทยบริการและเทคโนโลยีการศึกษา', C.HEAD_AV_NAME)}
-        ${box('๒. ความเห็น รองผู้อำนวยการฝ่ายวิชาการ', C.VICE_ACADEMIC_NAME)}
+        ${box('๒. ความเห็น รองผู้อำนวยการฝ่ายวิชาการ', signers.vice_academic || C.VICE_ACADEMIC_NAME)}
         <div class="m-box m-span"><b>๓. ความเห็น ผู้อำนวยการ${esc(C.COLLEGE_NAME)}</b><div>☐ อนุญาต &nbsp;&nbsp;&nbsp;&nbsp; ☐ ไม่อนุญาต เนื่องจาก ......................................................................................</div>
-          <div class="m-sig">..........................................<br>(${esc(C.DIRECTOR_NAME)})<br>วันที่................................................</div></div>
+          <div class="m-sig">..........................................<br>(${esc(signers.director || C.DIRECTOR_NAME)})<br>วันที่................................................</div></div>
         <div class="m-box m-span"><b>● ผู้รับพัสดุครุภัณฑ์ ได้ตรวจสอบแล้ว</b><div>☐ ครบตามรายการ ☐ ไม่ครบ รายการที่ ..... ☐ สภาพสมบูรณ์ ☐ สภาพไม่สมบูรณ์ เนื่องจาก ......................</div>
           <div class="m-two m-small"><span>ผู้ส่งมอบ: ${esc(l.handed_by || '')}</span><span>เลขที่ใบยืมในระบบ: ${esc(l.loan_no)}</span></div></div>
         ${box('● ผู้ส่งคืนครุภัณฑ์', '')}
@@ -302,8 +309,8 @@
     } catch (e) { A.alertError(e); } finally { A.loading(false); }
   }
 
-  const staffBox = (title) => `<div class="staff-confirm text-start mt-3"><div class="fw-bold mb-2"><i class="bi bi-shield-lock me-1"></i>${title}</div>
-    <select id="apBy" class="form-select mb-2"><option value="">- เลือกชื่อเจ้าหน้าที่ -</option>${handlerOptions(apv.lastHandler)}</select>
+  const staffBox = (title, sel) => `<div class="staff-confirm text-start mt-3"><div class="fw-bold mb-2"><i class="bi bi-shield-lock me-1"></i>${title}</div>
+    <select id="apBy" class="form-select mb-2"><option value="">- เลือกชื่อเจ้าหน้าที่ -</option>${handlerOptions(sel || apv.lastHandler)}</select>
     <input id="apPin" type="password" inputmode="numeric" maxlength="6" class="form-control" autocomplete="off" placeholder="PIN 6 หลัก"></div>`;
   const readStaff = () => {
     const pop = Swal.getPopup(); const by = pop.querySelector('#apBy').value; const pin = pop.querySelector('#apPin').value.trim();
@@ -314,7 +321,7 @@
 
   async function approveRequest(l) {
     const res = await Swal.fire({ titleText: `อนุมัติคำขอ ${l.loan_no}`, width: 600,
-      html: `<div class="text-start small">ผู้ขอยืม <b>${esc(l.borrower_name)}</b> · ${esc(l.purpose)}<br>${l.items.map((x) => `• <b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}`).join('<br>')}</div>${staffBox('เจ้าหน้าที่ผู้อนุมัติและส่งมอบอุปกรณ์')}`,
+      html: `<div class="text-start small">ผู้ขอยืม <b>${esc(l.borrower_name)}</b> · ${esc(l.purpose)}<br>${l.items.map((x) => `• <b>${esc(x.asset_code)}</b> ${esc(x.asset_name)}`).join('<br>')}</div>${l.handed_by ? `<div class="small text-start mt-2">ผู้ขอเลือกรับอุปกรณ์กับ <b>${esc(l.handed_by)}</b></div>` : ''}${staffBox('เจ้าหน้าที่ผู้อนุมัติและส่งมอบอุปกรณ์', l.handed_by)}`,
       showCancelButton: true, confirmButtonText: 'อนุมัติและส่งมอบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', focusConfirm: false,
       preConfirm: async () => {
         const s = readStaff(); if (!s) return false;
@@ -335,7 +342,7 @@
 
   async function rejectRequest(l) {
     const res = await Swal.fire({ icon: 'warning', titleText: `ไม่อนุมัติคำขอ ${l.loan_no}`,
-      html: `<div class="text-start"><label class="form-label" for="rjReason">เหตุผล <span class="text-danger">*</span></label><input id="rjReason" class="form-control" maxlength="300"></div>${staffBox('เจ้าหน้าที่ผู้พิจารณา')}`,
+      html: `<div class="text-start"><label class="form-label" for="rjReason">เหตุผล <span class="text-danger">*</span></label><input id="rjReason" class="form-control" maxlength="300"></div>${staffBox('เจ้าหน้าที่ผู้พิจารณา', l.handed_by)}`,
       showCancelButton: true, confirmButtonText: 'ไม่อนุมัติ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626', focusConfirm: false,
       preConfirm: async () => {
         const reason = Swal.getPopup().querySelector('#rjReason').value.trim();
@@ -508,11 +515,11 @@
       const dt = (d) => new Date(d + 'T12:00:00+07:00');
       $('chartDaily').innerHTML = `<div class="dash-cols-plot">${days.map((d) => {
         const n = perDay[d];
-        return `<div class="dash-col" data-tip="${esc(dt(d).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }))}: ${n} ชิ้น">
+        return `<div class="dash-col" data-tip="${esc(A.fmtDate(dt(d)))}: ${n} ชิ้น">
           <div class="dash-col-num">${n === maxDay && n > 0 ? n : ''}</div>
           <div class="dash-col-bar${d === today ? ' today' : ''}" style="height:${n ? Math.max(3, (n / maxDay) * 100) : 0}%"></div></div>`;
       }).join('')}</div>
-        <div class="dash-cols-axis">${days.map((d, i) => `<div>${dt(d).getDate()}${i === 0 || dt(d).getDate() === 1 ? '<br>' + esc(dt(d).toLocaleDateString('th-TH', { month: 'short' })) : ''}</div>`).join('')}</div>
+        <div class="dash-cols-axis">${days.map((d, i) => `<div>${esc(A.fmtDate(dt(d)).slice(0, 5))}</div>`).join('')}</div>
         <div class="small text-muted mt-2">รวม 14 วัน ${sum14} ชิ้น · แท่งสีเข้ม = วันนี้ · ชี้ที่แท่งเพื่อดูจำนวน</div>`;
 
       // สถานะครุภัณฑ์
