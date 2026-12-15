@@ -109,7 +109,9 @@ tr.overdue td { background: #fef2f2 !important; }
   .memo .m-acc { font-size: 9pt; color: #333; }
   .memo .m-sign { margin: 1.5mm 0 2mm 95mm; text-align: center; }
   .memo .m-grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #000; font-size: 11pt; line-height: 1.25; }
-  .memo .m-box { border: 1px solid #000; padding: 1mm 3mm; }
+  .memo .m-box { border: 1px solid #000; padding: 1mm 3mm; display: flex; flex-direction: column; }
+  .memo .m-box > b { white-space: nowrap; font-size: 10.5pt; }
+  .memo .m-box .m-sig { margin-top: auto; padding-top: 1.5mm; }
   .memo .m-span { grid-column: 1 / -1; }
   .memo .m-line { border-bottom: 1px dotted #000; height: 5mm; }
   .memo .m-sig { text-align: center; margin-top: 1.5mm; }

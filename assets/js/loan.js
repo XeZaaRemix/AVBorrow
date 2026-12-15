@@ -252,8 +252,8 @@
           <div class="m-sig">..........................................<br>(${esc(signers.director || C.DIRECTOR_NAME)})<br>วันที่................................................</div></div>
         <div class="m-box m-span"><b>● ผู้รับพัสดุครุภัณฑ์ ได้ตรวจสอบแล้ว</b><div>☐ ครบตามรายการ ☐ ไม่ครบ รายการที่ ..... ☐ สภาพสมบูรณ์ ☐ สภาพไม่สมบูรณ์ เนื่องจาก ......................</div>
           <div class="m-two m-small"><span>ผู้ส่งมอบ: ${esc(l.handed_by || '')}</span><span>เลขที่ใบยืมในระบบ: ${esc(l.loan_no)}</span></div></div>
-        ${box('● ผู้ส่งคืนครุภัณฑ์', '')}
-        ${box('● ผู้รับคืนครุภัณฑ์', '')}
+        ${box('● ผู้ส่งคืนครุภัณฑ์', l.borrower_name)}
+        ${box('● ผู้รับคืนครุภัณฑ์', l.handed_by)}
       </div></div>`;
     document.body.classList.add('printing');
     const img = $('printArea').querySelector('img');
