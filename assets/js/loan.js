@@ -470,7 +470,7 @@
 
   // ================= ค้างคืน / ภาพรวม =================
   // แดชบอร์ด: ตัวเลขสรุป, ยืมรายวัน 14 วัน, สถานะครุภัณฑ์, อุปกรณ์/ผู้ยืมบ่อย 30 วัน, รายการค้างคืน
-  const STATUS_COLOR = { available: '#16a34a', borrowed: '#ca8a04', repair: '#dc2626', check: '#6b7280', disposed: '#374151' };
+  const STATUS_COLOR = { available: '#16a34a', borrowed: '#ca8a04', damaged: '#dc2626', repair: '#ea580c', check: '#6b7280', disposed: '#374151' };
   const bkkDate = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(d));
 
   function hbars(list, color) {
@@ -503,7 +503,7 @@
         + card('ว่างพร้อมให้ยืม', c.available, STATUS_COLOR.available, 'bi-check-circle', total ? Math.round((c.available / total) * 100) + '% ของทั้งหมด' : '')
         + card('กำลังถูกยืม', c.borrowed, STATUS_COLOR.borrowed, 'bi-box-arrow-up-right')
         + card('เกินกำหนดคืน', overdue, '#dc2626', 'bi-alarm', overdue ? 'ต้องติดตาม' : 'ไม่มี')
-        + card('ส่งซ่อม / รอตรวจ', c.repair + c.check, STATUS_COLOR.check, 'bi-tools')
+        + card('เสีย / ซ่อม / รอตรวจ', (c.damaged || 0) + c.repair + c.check, STATUS_COLOR.check, 'bi-tools')
         + card('วันนี้', `${lentToday} / ${backToday}`, '#0f766e', 'bi-calendar-day', 'ยืม / คืน (ชิ้น)');
 
       // ยืมรายวัน 14 วัน

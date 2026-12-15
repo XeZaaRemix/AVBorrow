@@ -31,7 +31,7 @@
   }
 
   const STATUS = {
-    available: ['ว่าง', 'bg-success'], borrowed: ['ถูกยืม', 'bg-warning text-dark'], repair: ['ส่งซ่อม', 'bg-danger'],
+    available: ['ว่าง', 'bg-success'], borrowed: ['ถูกยืม', 'bg-warning text-dark'], damaged: ['เสีย / ชำรุด', 'bg-danger'], repair: ['ส่งซ่อม', 'bg-orange'],
     check: ['รอตรวจสอบ', 'bg-secondary'], disposed: ['จำหน่ายแล้ว', 'bg-dark'],
   };
   const CONDITION = { ok: 'ปกติ', damaged: 'ชำรุด', incomplete: 'อุปกรณ์เสริมไม่ครบ' };
