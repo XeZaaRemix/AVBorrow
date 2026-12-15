@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
-  <link href="assets/css/theme.css?v=2026-12-15k" rel="stylesheet" />
+  <link href="assets/css/theme.css?v=2026-12-15l" rel="stylesheet" />
 </head>
 <body>
 <div class="loading-overlay" id="loader" style="display:none;"><div class="spinner-ring"></div></div>
@@ -145,14 +145,14 @@
   <section id="page-history" class="page-section">
     <div class="panel"><div class="panel-header"><i class="bi bi-clock-history me-1"></i> ประวัติการยืม-คืน</div>
       <div class="panel-body">
-        <div class="row g-2 mb-3 bg-light p-3 border rounded align-items-end">
+        <div class="row g-2 mb-3 bg-light p-3 border rounded align-items-start">
           <div class="col-md-2"><label class="form-label small mb-0">ยืมตั้งแต่</label><input type="date" id="hFrom" class="form-control form-control-sm"></div>
           <div class="col-md-2"><label class="form-label small mb-0">ถึง</label><input type="date" id="hTo" class="form-control form-control-sm"></div>
           <div class="col-md-3"><label class="form-label small mb-0">ผู้ยืม (รหัส/ชื่อ)</label><input id="hBorrower" class="form-control form-control-sm"></div>
           <div class="col-md-2"><label class="form-label small mb-0">เลขครุภัณฑ์</label><input id="hAsset" class="form-control form-control-sm"></div>
-          <div class="col-md-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="hOpen"><label class="form-check-label small" for="hOpen">ยังไม่คืน</label></div></div>
-          <div class="col-md-2 d-flex gap-1"><button class="btn btn-success btn-sm flex-fill" id="btnHistorySearch"><i class="bi bi-search"></i> ค้นหา</button>
-            <button class="btn btn-outline-success btn-sm" id="btnHistoryCsv" title="ส่งออก CSV"><i class="bi bi-filetype-csv"></i></button></div>
+          <div class="col-md-1"><label class="form-label small mb-0 d-block">&nbsp;</label><div class="form-check"><input class="form-check-input" type="checkbox" id="hOpen"><label class="form-check-label small" for="hOpen">ยังไม่คืน</label></div></div>
+          <div class="col-md-2"><label class="form-label small mb-0 d-block">&nbsp;</label><div class="d-flex gap-1"><button class="btn btn-success btn-sm flex-fill" id="btnHistorySearch"><i class="bi bi-search"></i> ค้นหา</button>
+            <button class="btn btn-outline-success btn-sm" id="btnHistoryCsv" title="ส่งออก CSV"><i class="bi bi-filetype-csv"></i></button></div></div>
         </div>
         <div class="table-responsive"><table class="table table-bordered table-hover align-middle small">
           <thead class="table-success text-center"><tr><th>เลขที่ใบยืม</th><th>วันที่ยืม</th><th>ผู้ยืม</th><th>ครุภัณฑ์</th><th>งาน</th><th>กำหนดคืน</th><th>คืนเมื่อ</th><th>สภาพ</th><th>ส่งมอบ / รับคืน</th></tr></thead>
@@ -331,9 +331,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="assets/js/config.js?v=2026-12-15k"></script>
-<script src="assets/js/core.js?v=2026-12-15k"></script>
-<script src="assets/js/loan.js?v=2026-12-15k"></script>
-<script src="assets/js/admin.js?v=2026-12-15k"></script>
+<script src="assets/js/config.js?v=2026-12-15l"></script>
+<script src="assets/js/core.js?v=2026-12-15l"></script>
+<script src="assets/js/loan.js?v=2026-12-15l"></script>
+<script src="assets/js/admin.js?v=2026-12-15l"></script>
 </body>
 </html>
